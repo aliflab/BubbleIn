@@ -98,6 +98,8 @@ button { font: inherit; color: inherit; }
 .bubble.editing { cursor: text; }
 .bubble.dim { opacity: 0.38; }
 .bubble.link-src { box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.35) !important; }
+.bubble.merge-target { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.45) !important; outline: 2px dashed #f59e0b; outline-offset: 4px; }
+.bubble.merge-target::after { content: "Drop to merge"; position: absolute; left: 50%; top: -30px; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-weight: 600; color: #fff; background: #f59e0b; padding: 2px 8px; border-radius: 999px; pointer-events: none; }
 
 .editor {
   display: block; font: inherit; color: inherit; background: transparent; border: 0; outline: none; resize: none;

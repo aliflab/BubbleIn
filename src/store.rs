@@ -27,6 +27,8 @@ pub struct Store {
     save_seq: StoredValue<u64>,
     /// OCR result shown in the review pop-up; None when it is closed.
     pub review: RwSignal<Option<crate::ocr::Review>>,
+    /// Bubble the dragged bubbles will merge into if dropped now.
+    pub merge_target: RwSignal<Option<String>>,
     /// Undo stack: board snapshots from before each settled change, newest last.
     pub history: RwSignal<Vec<Vec<Board>>>,
     /// The boards as of the last snapshot; compared against to detect a change.
@@ -92,6 +94,7 @@ impl Store {
             saved: RwSignal::new(None),
             save_seq: StoredValue::new(0),
             review: RwSignal::new(None),
+            merge_target: RwSignal::new(None),
             history: RwSignal::new(vec![]),
             committed,
             hist_seq: StoredValue::new(0),
@@ -282,13 +285,15 @@ impl Store {
         ((sx - v.x) / v.zoom, (sy - v.y) / v.zoom)
     }
 
-    pub fn node_at(&self, wx: f64, wy: f64) -> Option<String> {
+    /// Topmost bubble under a world point, ignoring the ids in `skip`.
+    pub fn node_at(&self, wx: f64, wy: f64, skip: &[String]) -> Option<String> {
         self.with_board_untracked(|b| {
             let rects = self.rects(b);
             b.nodes
                 .iter()
                 .zip(rects)
                 .rev()
+                .filter(|(n, _)| !skip.contains(&n.id))
                 .find(|(_, (x, y, w, h))| (wx - x).abs() <= w / 2.0 && (wy - y).abs() <= h / 2.0)
                 .map(|(n, _)| n.id.clone())
         })
@@ -512,6 +517,14 @@ impl Store {
         if self.editing.get_untracked().is_some_and(|e| ids.contains(&e)) {
             self.editing.set(None);
         }
+    }
+
+    /// Combines the `others` bubbles into `into` (see `Board::merge`) and selects the result.
+    pub fn merge_nodes(&self, into: &str, others: &[String]) {
+        self.update_board(|b| b.merge(into, others));
+        self.sizes.update_value(|m| others.iter().for_each(|id| { m.remove(id); }));
+        self.editing.set(None);
+        self.select_one(into.to_string());
     }
 
     pub fn delete_selected(&self) {

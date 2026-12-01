@@ -141,6 +141,13 @@ pub fn Canvas() -> impl IntoView {
                             }
                         }
                     });
+                    // Bubble under the pointer (not one being dragged) becomes the merge target.
+                    let (wx, wy) = store.screen_to_world(x, y);
+                    let ids: Vec<String> = origin.iter().map(|o| o.0.clone()).collect();
+                    let target = store.node_at(wx, wy, &ids);
+                    if store.merge_target.with_untracked(|t| *t != target) {
+                        store.merge_target.set(target);
+                    }
                 }
             }
             Drag::Marquee { sx, sy } => marquee.set(Some((*sx, *sy, x, y))),
@@ -161,6 +168,13 @@ pub fn Canvas() -> impl IntoView {
                 store.connect_from.set(None);
                 if is_double("__canvas") {
                     store.add_central(Some(store.screen_to_world(x, y)));
+                }
+            }
+            Drag::Nodes { moved: true, origin, .. } => {
+                if let Some(target) = store.merge_target.get_untracked() {
+                    store.merge_target.set(None);
+                    let ids: Vec<String> = origin.into_iter().map(|o| o.0).collect();
+                    store.merge_nodes(&target, &ids);
                 }
             }
             Drag::Nodes { moved: false, hit, additive, .. } => {
@@ -188,7 +202,7 @@ pub fn Canvas() -> impl IntoView {
             }
             Drag::Link { from } => {
                 let (wx, wy) = store.screen_to_world(x, y);
-                if let Some(target) = store.node_at(wx, wy) {
+                if let Some(target) = store.node_at(wx, wy, &[]) {
                     store.connect(&from, &target);
                 }
                 link.set(None);
@@ -201,6 +215,7 @@ pub fn Canvas() -> impl IntoView {
         drag.set_value(Drag::None);
         marquee.set(None);
         link.set(None);
+        store.merge_target.set(None);
     };
 
     // Wheel zoom needs a non-passive listener so preventDefault works.
@@ -333,7 +348,7 @@ pub fn Canvas() -> impl IntoView {
             </div>
         </Show>
         <div class="hints">
-            "Double-click: new central · Tab: add connected · drag "<span class="dot"></span>" to connect · Shift-drag: select · Scroll: zoom"
+            "Double-click: new central · Tab: add connected · drag "<span class="dot"></span>" to connect · drop a bubble on another: merge · Shift-drag: select · Scroll: zoom"
         </div>
     }
 }
@@ -377,6 +392,7 @@ fn Bubble(id: String, on_down: NodeCb, on_handle: NodeCb) -> impl IntoView {
             if store.selected.with(|s| s.contains(&id)) { c += " selected"; }
             if is_edit.get() { c += " editing"; }
             if image.with(Option::is_some) { c += " has-image"; }
+            if store.merge_target.with(|t| t.as_deref() == Some(id.as_str())) { c += " merge-target"; }
             if store.focus.with(|f| f.as_ref().is_some_and(|f| !f.contains(&id))) { c += " dim"; }
             if store.connect_from.with(|f| f.as_deref() == Some(id.as_str())) { c += " link-src"; }
             c

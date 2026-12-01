@@ -127,6 +127,46 @@ impl Board {
         self.edges.retain(|e| !ids.contains(&e.a) && !ids.contains(&e.b));
     }
 
+    /// Combines `others` into `into`: texts are appended (one per line), the first image is kept,
+    /// the result is central if any part was, and all links move to `into` (self-links dropped,
+    /// duplicates folded with their labels kept).
+    pub fn merge(&mut self, into: &str, others: &[String]) {
+        let others: Vec<String> = others.iter().filter(|o| *o != into && self.node(o).is_some()).cloned().collect();
+        let Some(target) = self.node(into).cloned() else { return };
+        if others.is_empty() {
+            return;
+        }
+        let mut merged = target;
+        for o in &others {
+            let n = self.node(o).unwrap();
+            if !n.text.trim().is_empty() {
+                merged.text = if merged.text.trim().is_empty() { n.text.clone() } else { format!("{}\n{}", merged.text, n.text) };
+            }
+            merged.image = merged.image.or_else(|| n.image.clone());
+            if n.kind == Kind::Central {
+                merged.kind = Kind::Central;
+            }
+        }
+        *self.node_mut(into).unwrap() = merged;
+
+        let mut kept: Vec<Edge> = vec![];
+        for mut e in std::mem::take(&mut self.edges) {
+            if others.contains(&e.a) { e.a = into.to_string(); }
+            if others.contains(&e.b) { e.b = into.to_string(); }
+            if e.a == e.b {
+                continue;
+            }
+            match kept.iter_mut().find(|k| (k.a == e.a && k.b == e.b) || (k.a == e.b && k.b == e.a)) {
+                Some(k) if k.label.trim().is_empty() => k.label = e.label,
+                Some(k) if !e.label.trim().is_empty() && k.label != e.label => k.label = format!("{} / {}", k.label, e.label),
+                Some(_) => {}
+                None => kept.push(e),
+            }
+        }
+        self.edges = kept;
+        self.nodes.retain(|n| !others.contains(&n.id));
+    }
+
     pub fn neighbors<'a>(&'a self, id: &'a str) -> impl Iterator<Item = &'a str> + 'a {
         self.edges.iter().filter_map(move |e| {
             if e.a == id {
@@ -223,6 +263,41 @@ mod tests {
         assert_eq!(b.nodes.len(), 2);
         assert_eq!(b.edges.len(), 1);
         assert_eq!(b.neighbors(&a).collect::<Vec<_>>(), vec![y.as_str()]);
+    }
+
+    #[test]
+    fn merge_combines_text_and_moves_links() {
+        let mut b = Board::new("t");
+        let hub = b.add_node("hub", Kind::Central, 0.0, 0.0);
+        let x = b.add_node("x", Kind::Connected, 0.0, 0.0);
+        let y = b.add_node("y", Kind::Connected, 0.0, 0.0);
+        let z = b.add_node("z", Kind::Connected, 0.0, 0.0);
+        b.connect(&hub, &x);
+        b.connect(&hub, &y);
+        b.connect(&x, &y); // becomes a self-link: dropped
+        b.connect(&y, &z);
+        b.edges[1].label = "uses".into(); // hub–y, folds into hub–x
+        b.node_mut(&y).unwrap().image = Some("img".into());
+        b.merge(&x, &[y.clone()]);
+        assert_eq!(b.nodes.len(), 3);
+        let m = b.node(&x).unwrap();
+        assert_eq!((m.text.as_str(), m.kind, m.image.as_deref()), ("x\ny", Kind::Connected, Some("img")));
+        assert_eq!(b.edges.len(), 2, "{:?}", b.edges);
+        let hx = b.edges.iter().find(|e| e.a == hub || e.b == hub).unwrap();
+        assert_eq!(hx.label, "uses");
+        assert!(b.edges.iter().any(|e| (e.a == x && e.b == z) || (e.a == z && e.b == x)));
+    }
+
+    #[test]
+    fn merge_many_centrals_and_ignores_bad_ids() {
+        let mut b = Board::new("t");
+        let a = b.add_node("A", Kind::Central, 0.0, 0.0);
+        let c = b.add_node("C", Kind::Central, 0.0, 0.0);
+        let d = b.add_node("D", Kind::Connected, 0.0, 0.0);
+        b.merge(&d, &[a.clone(), c.clone(), d.clone(), "nope".into()]);
+        assert_eq!(b.nodes.len(), 1);
+        assert_eq!(b.nodes[0].text, "D\nA\nC");
+        assert_eq!(b.nodes[0].kind, Kind::Central);
     }
 
     #[test]
