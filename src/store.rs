@@ -346,18 +346,22 @@ impl Store {
         Some(id)
     }
 
-    /// Adds an image bubble near the view center with one connected bubble per extracted text.
-    pub fn add_image(&self, name: &str, thumb: String, texts: &[String]) {
+    /// Adds a central bubble near the view center (showing `thumb` if given, else just `name`)
+    /// with one connected bubble per text.
+    pub fn add_image(&self, name: &str, thumb: Option<String>, texts: &[String]) {
         let (w, h) = self.canvas_size();
         let anchor = self.screen_to_world(w / 2.0, h / 2.0);
         let mut new_id = None;
         self.update_board(|b| {
             let rects = self.rects(b);
-            let size = layout::estimate_size(name, Kind::Central);
-            let (x, y) = layout::find_free_spot(&rects, anchor, (size.0.max(250.0), size.1 + IMAGE_H), 0.0, 160.0, 0.0);
+            let mut size = layout::estimate_size(name, Kind::Central);
+            if thumb.is_some() {
+                size = (size.0.max(250.0), size.1 + IMAGE_H);
+            }
+            let (x, y) = layout::find_free_spot(&rects, anchor, size, 0.0, 160.0, 0.0);
             let id = b.add_node(name, Kind::Central, x, y);
             if let Some(n) = b.node_mut(&id) {
-                n.image = Some(thumb);
+                n.image = thumb;
             }
             for t in texts {
                 self.add_child(b, &id, t);

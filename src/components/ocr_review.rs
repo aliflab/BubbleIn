@@ -16,12 +16,16 @@ fn ReviewCard(review: Review) -> impl IntoView {
     let chosen = Memo::new(move |_| rows.with(|r| r.iter().filter(|(on, t)| *on && !t.trim().is_empty()).count()));
     let (name, thumb) = (StoredValue::new(review.name.clone()), StoredValue::new(review.thumb.clone()));
 
+    let keep_image = RwSignal::new(true);
     let cancel = move || store.review.set(None);
     let add = move || {
         let texts: Vec<String> = rows.with_untracked(|r| {
             r.iter().filter(|(on, _)| *on).map(|(_, t)| t.trim().to_string()).filter(|t| !t.is_empty()).collect()
         });
-        store.add_image(&name.get_value(), thumb.get_value(), &texts);
+        if !keep_image.get_untracked() && texts.is_empty() {
+            return; // nothing selected
+        }
+        store.add_image(&name.get_value(), keep_image.get_untracked().then(|| thumb.get_value()), &texts);
         store.review.set(None);
     };
     let set_all = move |on: bool| rows.update(|r| r.iter_mut().for_each(|row| row.0 = on));
@@ -48,7 +52,12 @@ fn ReviewCard(review: Review) -> impl IntoView {
         <div class="modal-backdrop">
             <div class="modal" role="dialog" aria-modal="true" aria-label="Pick notes from the image">
                 <div class="modal-head">
-                    <img class="modal-thumb" src=review.thumb.clone() alt="" />
+                    <label class=move || if keep_image.get() { "suggestion image-pick" } else { "suggestion image-pick off" }
+                        title="Add the image itself (untick to connect the notes to a plain bubble named after the file)">
+                        <input type="checkbox" prop:checked=move || keep_image.get()
+                            on:change=move |e| keep_image.set(event_target_checked(&e)) />
+                        <img class="modal-thumb" src=review.thumb.clone() alt="Uploaded image" />
+                    </label>
                     <div>
                         <div class="panel-title">{review.name.clone()}</div>
                         <div class="muted">
@@ -66,11 +75,15 @@ fn ReviewCard(review: Review) -> impl IntoView {
                 <div class="modal-list">{list}</div>
                 <div class="modal-actions">
                     <button class="btn" on:click=move |_| cancel()>"Cancel"</button>
-                    <button class="btn primary" on:click=move |_| add()>
-                        {move || match chosen.get() {
-                            0 => "Add image only".to_string(),
-                            1 => "Add image + 1 note".to_string(),
-                            c => format!("Add image + {c} notes"),
+                    <button class="btn primary" disabled=move || !keep_image.get() && chosen.get() == 0 on:click=move |_| add()>
+                        {move || {
+                            let notes = match chosen.get() { 1 => "1 note".to_string(), c => format!("{c} notes") };
+                            match (keep_image.get(), chosen.get()) {
+                                (true, 0) => "Add image only".to_string(),
+                                (true, _) => format!("Add image + {notes}"),
+                                (false, 0) => "Nothing selected".to_string(),
+                                (false, _) => format!("Add {notes} only"),
+                            }
                         }}
                     </button>
                 </div>
