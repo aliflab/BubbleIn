@@ -35,6 +35,14 @@ pub fn Toolbar() -> impl IntoView {
             <button class="tb icon" title="Fit to screen (F)" on:click=move |_| store.fit_view()>{icon("fit")}</button>
             <button class="tb icon" title="Reset view (0)" on:click=move |_| store.reset_view()>{icon("reset")}</button>
             <div class="sep"></div>
+            <button class="tb" title="Save to this browser (Ctrl+S)" on:click=move |_| store.save_manual()>
+                {icon("save")}
+                <span class="lbl">{move || match store.saved.get() {
+                    Some(true) => "Saved ✓",
+                    Some(false) => "Save failed",
+                    None => "Save",
+                }}</span>
+            </button>
             <button class="tb" title="Export this board as CSV" on:click=move |_| store.export_csv()>
                 {icon("download")}<span class="lbl">"Export CSV"</span>
             </button>

@@ -1,0 +1,5 @@
+[serve]
+# Both loopbacks, so localhost / 127.0.0.1 / bubblein.localhost all resolve instantly.
+addresses = ["127.0.0.1", "::1"]
+port = 8080
+disable_address_lookup = true

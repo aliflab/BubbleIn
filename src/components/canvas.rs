@@ -228,6 +228,12 @@ pub fn Canvas() -> impl IntoView {
     });
 
     let _ = window_event_listener(ev::keydown, move |ev: KeyboardEvent| {
+        // Ctrl/Cmd+S works even while typing, and must not open the browser's "Save page".
+        if (ev.ctrl_key() || ev.meta_key()) && ev.key().eq_ignore_ascii_case("s") {
+            ev.prevent_default();
+            store.save_manual();
+            return;
+        }
         let typing = ev
             .target()
             .and_then(|t| t.dyn_into::<web_sys::HtmlElement>().ok())

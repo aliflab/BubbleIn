@@ -1,13 +1,13 @@
 # BubbleIn
 
 Visual knowledge mapping: information as bubbles (central and connected nodes) with free-form relationships, organised into boards.
-Written in Rust with [Leptos](https://leptos.dev), compiled to WebAssembly, and run entirely in the browser. Data is saved to `localStorage`.
+Written in Rust with [Leptos](https://leptos.dev), compiled to WebAssembly, and run entirely in the browser. Data autosaves to `localStorage`; the Save button (Ctrl+S) saves on demand.
 
 ## Run
 
 ```sh
 rustup target add wasm32-unknown-unknown
-trunk serve --release --open      # http://localhost:8080
+trunk serve --release             # then open http://bubblein.localhost:8080 (or http://localhost:8080)
 trunk build --release             # static site in dist/
 cargo test                        # model, CSV and layout tests
 ```

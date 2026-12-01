@@ -19,6 +19,9 @@ pub struct Store {
     /// Measured bubble sizes (not persisted).
     pub sizes: StoredValue<HashMap<String, (f64, f64)>>,
     pub canvas: NodeRef<html::Div>,
+    /// Result of the last manual save while it is shown; None hides it.
+    pub saved: RwSignal<Option<bool>>,
+    save_seq: StoredValue<u64>,
 }
 
 impl Store {
@@ -67,6 +70,8 @@ impl Store {
             focus,
             sizes: StoredValue::new(HashMap::new()),
             canvas: NodeRef::new(),
+            saved: RwSignal::new(None),
+            save_seq: StoredValue::new(0),
         }
     }
 
@@ -91,14 +96,24 @@ impl Store {
         });
     }
 
-    pub fn save_now(&self) {
+    pub fn save_now(&self) -> bool {
         let vp = self.vp.get_untracked();
         let active = self.active.get_untracked();
         let mut boards = self.boards.get_untracked();
         if let Some(b) = boards.iter_mut().find(|b| b.id == active) {
             b.viewport = vp;
         }
-        storage::save(&storage::Saved { active, boards });
+        storage::save(&storage::Saved { active, boards })
+    }
+
+    /// Save on demand and flash the result in the toolbar for 2 s.
+    pub fn save_manual(&self) {
+        let ok = self.save_now();
+        self.saved.set(Some(ok));
+        let (saved, n) = (self.saved, self.save_seq);
+        n.update_value(|v| *v += 1);
+        let mine = n.get_value();
+        set_timeout(move || if n.get_value() == mine { saved.set(None) }, std::time::Duration::from_secs(2));
     }
 
     // ---- boards ----

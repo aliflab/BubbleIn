@@ -30,14 +30,20 @@ pub fn load() -> Option<Saved> {
     }
 }
 
-pub fn save(data: &Saved) {
-    let Some(s) = local() else { return };
+/// Returns true when the data was written.
+pub fn save(data: &Saved) -> bool {
+    let Some(s) = local() else { return false };
     match serde_json::to_string(data) {
-        Ok(json) => {
-            if let Err(e) = s.set_item(KEY, &json) {
+        Ok(json) => match s.set_item(KEY, &json) {
+            Ok(()) => true,
+            Err(e) => {
                 error!("BubbleIn: save failed (storage full?): {e:?}");
+                false
             }
+        },
+        Err(e) => {
+            error!("BubbleIn: serialize failed: {e}");
+            false
         }
-        Err(e) => error!("BubbleIn: serialize failed: {e}"),
     }
 }
