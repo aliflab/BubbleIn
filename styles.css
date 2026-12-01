@@ -222,7 +222,11 @@ button { font: inherit; color: inherit; }
 .suggestion { display: flex; gap: 10px; align-items: flex-start; }
 .suggestion input { margin-top: 10px; width: 16px; height: 16px; accent-color: var(--accent); flex: none; cursor: pointer; }
 .suggestion textarea { field-sizing: content; min-height: 38px; }
-.suggestion.off textarea, .image-pick.off .modal-thumb { opacity: 0.45; }
+.suggestion.off textarea, .suggestion.off .connect-to, .image-pick.off .modal-thumb { opacity: 0.45; }
+.sugg-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.connect-to { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.connect-to span { flex: none; }
+.connect-to select { flex: 1; min-width: 0; padding: 4px 8px; font-size: 12.5px; cursor: pointer; }
 .unsure { flex: none; margin-top: 9px; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: #fff4e0; color: #9a5b00; }
 .image-pick { flex: none; align-items: center; cursor: pointer; }
 .image-pick input { margin-top: 0; }

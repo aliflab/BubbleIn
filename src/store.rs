@@ -408,31 +408,56 @@ impl Store {
         Some(id)
     }
 
-    /// Adds a central bubble near the view center (showing `thumb` if given, else just `name`)
-    /// with one connected bubble per text.
-    pub fn add_image(&self, name: &str, thumb: Option<String>, texts: &[String]) {
+    /// Adds notes as connected bubbles. Each note is `(text, parent)`, where an empty parent means
+    /// a new central bubble placed near the view center (showing `thumb` if given, else just `name`).
+    /// That new bubble is created when there is a thumb or any note points at it.
+    pub fn add_image(&self, name: &str, thumb: Option<String>, notes: &[(String, String)]) {
         let (w, h) = self.canvas_size();
         let anchor = self.screen_to_world(w / 2.0, h / 2.0);
-        let mut new_id = None;
+        let mut select = None;
         self.update_board(|b| {
-            let rects = self.rects(b);
-            let mut size = layout::estimate_size(name, Kind::Central);
-            if thumb.is_some() {
-                size = (size.0.max(250.0), size.1 + IMAGE_H);
+            let hub = (thumb.is_some() || notes.iter().any(|(_, p)| p.is_empty())).then(|| {
+                let rects = self.rects(b);
+                let mut size = layout::estimate_size(name, Kind::Central);
+                if thumb.is_some() {
+                    size = (size.0.max(250.0), size.1 + IMAGE_H);
+                }
+                let (x, y) = layout::find_free_spot(&rects, anchor, size, 0.0, 160.0, 0.0);
+                let id = b.add_node(name, Kind::Central, x, y);
+                if let Some(n) = b.node_mut(&id) {
+                    n.image = thumb;
+                }
+                id
+            });
+            for (t, p) in notes {
+                let parent = if p.is_empty() { hub.as_deref() } else { Some(p.as_str()) };
+                if let Some(id) = parent.and_then(|p| self.add_child(b, p, t)) {
+                    select.get_or_insert(id);
+                }
             }
-            let (x, y) = layout::find_free_spot(&rects, anchor, size, 0.0, 160.0, 0.0);
-            let id = b.add_node(name, Kind::Central, x, y);
-            if let Some(n) = b.node_mut(&id) {
-                n.image = thumb;
+            if hub.is_some() {
+                select = hub;
             }
-            for t in texts {
-                self.add_child(b, &id, t);
-            }
-            new_id = Some(id);
         });
-        if let Some(id) = new_id {
+        if let Some(id) = select {
             self.select_one(id);
         }
+    }
+
+    /// (id, first line of text) of every central bubble on the active board.
+    pub fn centrals(&self) -> Vec<(String, String)> {
+        self.with_board_untracked(|b| {
+            b.nodes
+                .iter()
+                .filter(|n| n.kind == Kind::Central)
+                .map(|n| {
+                    let first = n.text.lines().next().unwrap_or("").trim();
+                    let label = if first.chars().count() > 40 { format!("{}…", first.chars().take(40).collect::<String>()) } else { first.to_string() };
+                    (n.id.clone(), if label.is_empty() { "(untitled)".into() } else { label })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
     }
 
     pub fn set_text(&self, id: &str, text: String) {

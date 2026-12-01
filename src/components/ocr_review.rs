@@ -2,7 +2,8 @@ use crate::ocr::Review;
 use crate::store::Store;
 use leptos::{ev, prelude::*};
 
-/// Pop-up listing the notes OCR suggested for an image; the user picks and edits them before adding.
+/// Pop-up listing the notes OCR suggested for an image; the user picks and edits them,
+/// chooses which central bubble each one connects to, then adds them.
 #[component]
 pub fn OcrReview() -> impl IntoView {
     let store = expect_context::<Store>();
@@ -12,27 +13,46 @@ pub fn OcrReview() -> impl IntoView {
 #[component]
 fn ReviewCard(review: Review) -> impl IntoView {
     let store = expect_context::<Store>();
-    let rows = RwSignal::new(review.suggestions.iter().map(|s| (s.sure, s.text.clone())).collect::<Vec<_>>());
+    // (ticked, text, parent id; "" = the new image bubble)
+    let rows = RwSignal::new(review.suggestions.iter().map(|s| (s.sure, s.text.clone(), String::new())).collect::<Vec<_>>());
     let unsure = review.suggestions.iter().filter(|s| !s.sure).count();
-    let chosen = Memo::new(move |_| rows.with(|r| r.iter().filter(|(on, t)| *on && !t.trim().is_empty()).count()));
+    let chosen = Memo::new(move |_| rows.with(|r| r.iter().filter(|(on, t, _)| *on && !t.trim().is_empty()).count()));
     let (name, thumb) = (StoredValue::new(review.name.clone()), StoredValue::new(review.thumb.clone()));
+    let centrals = StoredValue::new(store.centrals());
+    let has_centrals = centrals.with_value(|c| !c.is_empty());
 
     let keep_image = RwSignal::new(true);
     let cancel = move || store.review.set(None);
     let add = move || {
-        let texts: Vec<String> = rows.with_untracked(|r| {
-            r.iter().filter(|(on, _)| *on).map(|(_, t)| t.trim().to_string()).filter(|t| !t.is_empty()).collect()
+        let notes: Vec<(String, String)> = rows.with_untracked(|r| {
+            r.iter()
+                .filter(|(on, t, _)| *on && !t.trim().is_empty())
+                .map(|(_, t, p)| (t.trim().to_string(), p.clone()))
+                .collect()
         });
-        if !keep_image.get_untracked() && texts.is_empty() {
+        if !keep_image.get_untracked() && notes.is_empty() {
             return; // nothing selected
         }
-        store.add_image(&name.get_value(), keep_image.get_untracked().then(|| thumb.get_value()), &texts);
+        store.add_image(&name.get_value(), keep_image.get_untracked().then(|| thumb.get_value()), &notes);
         store.review.set(None);
     };
     let set_all = move |on: bool| rows.update(|r| r.iter_mut().for_each(|row| row.0 = on));
 
     let esc = window_event_listener(ev::keydown, move |e| if e.key() == "Escape" { cancel() });
     on_cleanup(move || esc.remove());
+
+    // <option>s for a "connect to" dropdown; `selected` is the current parent id.
+    let options = move |selected: String| {
+        let new_label = if keep_image.get() { "This image (new)" } else { "New bubble named after the file" };
+        let mut opts = vec![view! { <option value="" selected=selected.is_empty()>{new_label}</option> }.into_any()];
+        centrals.with_value(|c| {
+            for (id, label) in c {
+                let sel = *id == selected;
+                opts.push(view! { <option value=id.clone() selected=sel>{label.clone()}</option> }.into_any());
+            }
+        });
+        opts
+    };
 
     let n = review.suggestions.len();
     let list = (0..n)
@@ -43,8 +63,19 @@ fn ReviewCard(review: Review) -> impl IntoView {
                 <label class=move || if on() { "suggestion" } else { "suggestion off" }>
                     <input type="checkbox" prop:checked=on
                         on:change=move |e| { let v = event_target_checked(&e); rows.update(|r| r[i].0 = v) } />
-                    <textarea class="panel-text" rows="2" prop:value=rows.with_untracked(|r| r[i].1.clone())
-                        on:input=move |e| { let v = event_target_value(&e); rows.update(|r| r[i].1 = v) }></textarea>
+                    <div class="sugg-body">
+                        <textarea class="panel-text" rows="2" prop:value=rows.with_untracked(|r| r[i].1.clone())
+                            on:input=move |e| { let v = event_target_value(&e); rows.update(|r| r[i].1 = v) }></textarea>
+                        <Show when=move || has_centrals>
+                            <div class="connect-to">
+                                <span>"Connect to"</span>
+                                <select class="panel-input" prop:value=move || rows.with(|r| r[i].2.clone())
+                                    on:change=move |e| { let v = event_target_value(&e); rows.update(|r| r[i].2 = v) }>
+                                    {move || options(rows.with_untracked(|r| r[i].2.clone()))}
+                                </select>
+                            </div>
+                        </Show>
+                    </div>
                     {tag}
                 </label>
             }
@@ -56,7 +87,7 @@ fn ReviewCard(review: Review) -> impl IntoView {
             <div class="modal" role="dialog" aria-modal="true" aria-label="Pick notes from the image">
                 <div class="modal-head">
                     <label class=move || if keep_image.get() { "suggestion image-pick" } else { "suggestion image-pick off" }
-                        title="Add the image itself (untick to connect the notes to a plain bubble named after the file)">
+                        title="Add the image itself (untick to leave it out)">
                         <input type="checkbox" prop:checked=move || keep_image.get()
                             on:change=move |e| keep_image.set(event_target_checked(&e)) />
                         <img class="modal-thumb" src=review.thumb.clone() alt="Uploaded image" />
@@ -73,6 +104,15 @@ fn ReviewCard(review: Review) -> impl IntoView {
                         </div>
                     </div>
                 </div>
+                <Show when=move || { n > 0 && has_centrals }>
+                    <div class="connect-to">
+                        <span>"Connect all to"</span>
+                        <select class="panel-input"
+                            on:change=move |e| { let v = event_target_value(&e); rows.update(|r| r.iter_mut().for_each(|row| row.2 = v.clone())) }>
+                            {move || options(String::new())}
+                        </select>
+                    </div>
+                </Show>
                 <Show when=move || { n > 1 }>
                     <div class="modal-links">
                         <button class="link" on:click=move |_| set_all(true)>"Select all"</button>
@@ -89,7 +129,7 @@ fn ReviewCard(review: Review) -> impl IntoView {
                                 (true, 0) => "Add image only".to_string(),
                                 (true, _) => format!("Add image + {notes}"),
                                 (false, 0) => "Nothing selected".to_string(),
-                                (false, _) => format!("Add {notes} only"),
+                                (false, _) => format!("Add {notes}"),
                             }
                         }}
                     </button>
