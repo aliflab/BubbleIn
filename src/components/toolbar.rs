@@ -36,7 +36,7 @@ pub fn Toolbar() -> impl IntoView {
             <button class="tb icon" title="Zoom in (+)" on:click=move |_| store.zoom_by(1.2)>{icon("plus")}</button>
             <button class="tb icon" title="Fit to screen (F)" on:click=move |_| store.fit_view()>{icon("fit")}</button>
             <button class="tb icon" title="Reset view (0)" on:click=move |_| store.reset_view()>{icon("reset")}</button>
-            <button class="tb" title="Add an image and turn its text into connected bubbles" disabled=move || reading.get()
+            <button class="tb" title="Add an image and pick notes from its text" disabled=move || reading.get()
                 on:click=move |_| if let Some(i) = image_input.get_untracked() { i.click() }>
                 {icon("image")}<span class="lbl">{move || if reading.get() { "Reading…" } else { "Image" }}</span>
             </button>
@@ -50,13 +50,11 @@ pub fn Toolbar() -> impl IntoView {
                         let res = crate::ocr::read_image(&file).await;
                         reading.set(false);
                         match res {
-                            Ok(r) => {
-                                let texts = crate::ocr::pick_nodes(&r.paras);
-                                store.add_image(&file.name(), r.thumb, &texts);
-                                if texts.is_empty() {
-                                    let _ = window().alert_with_message("No readable text was found in this image. The image was added on its own.");
-                                }
-                            }
+                            Ok(r) => store.review.set(Some(crate::ocr::Review {
+                                name: file.name(),
+                                suggestions: crate::ocr::pick_nodes(&r.paras),
+                                thumb: r.thumb,
+                            })),
                             Err(msg) => { let _ = window().alert_with_message(&format!("Could not read the image: {msg}")); }
                         }
                     });

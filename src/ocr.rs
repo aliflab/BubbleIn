@@ -14,6 +14,14 @@ pub struct Para {
     pub lines: Vec<Line>,
 }
 
+/// An image read by OCR, waiting for the user to pick which notes to add.
+#[derive(Clone)]
+pub struct Review {
+    pub name: String,
+    pub thumb: String,
+    pub suggestions: Vec<String>,
+}
+
 #[derive(Deserialize)]
 pub struct OcrResult {
     pub thumb: String,

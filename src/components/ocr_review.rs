@@ -1,0 +1,80 @@
+use crate::ocr::Review;
+use crate::store::Store;
+use leptos::{ev, prelude::*};
+
+/// Pop-up listing the notes OCR suggested for an image; the user picks and edits them before adding.
+#[component]
+pub fn OcrReview() -> impl IntoView {
+    let store = expect_context::<Store>();
+    move || store.review.get().map(|r| view! { <ReviewCard review=r /> })
+}
+
+#[component]
+fn ReviewCard(review: Review) -> impl IntoView {
+    let store = expect_context::<Store>();
+    let rows = RwSignal::new(review.suggestions.iter().map(|s| (true, s.clone())).collect::<Vec<_>>());
+    let chosen = Memo::new(move |_| rows.with(|r| r.iter().filter(|(on, t)| *on && !t.trim().is_empty()).count()));
+    let (name, thumb) = (StoredValue::new(review.name.clone()), StoredValue::new(review.thumb.clone()));
+
+    let cancel = move || store.review.set(None);
+    let add = move || {
+        let texts: Vec<String> = rows.with_untracked(|r| {
+            r.iter().filter(|(on, _)| *on).map(|(_, t)| t.trim().to_string()).filter(|t| !t.is_empty()).collect()
+        });
+        store.add_image(&name.get_value(), thumb.get_value(), &texts);
+        store.review.set(None);
+    };
+    let set_all = move |on: bool| rows.update(|r| r.iter_mut().for_each(|row| row.0 = on));
+
+    let esc = window_event_listener(ev::keydown, move |e| if e.key() == "Escape" { cancel() });
+    on_cleanup(move || esc.remove());
+
+    let n = review.suggestions.len();
+    let list = (0..n)
+        .map(|i| {
+            let on = move || rows.with(|r| r[i].0);
+            view! {
+                <label class=move || if on() { "suggestion" } else { "suggestion off" }>
+                    <input type="checkbox" prop:checked=on
+                        on:change=move |e| { let v = event_target_checked(&e); rows.update(|r| r[i].0 = v) } />
+                    <textarea class="panel-text" rows="2" prop:value=rows.with_untracked(|r| r[i].1.clone())
+                        on:input=move |e| { let v = event_target_value(&e); rows.update(|r| r[i].1 = v) }></textarea>
+                </label>
+            }
+        })
+        .collect_view();
+
+    view! {
+        <div class="modal-backdrop">
+            <div class="modal" role="dialog" aria-modal="true" aria-label="Pick notes from the image">
+                <div class="modal-head">
+                    <img class="modal-thumb" src=review.thumb.clone() alt="" />
+                    <div>
+                        <div class="panel-title">{review.name.clone()}</div>
+                        <div class="muted">
+                            {if n == 0 { "No readable text found in this image.".to_string() }
+                             else { format!("{n} suggested note{} · tick the ones to add, edit any text", if n == 1 { "" } else { "s" }) }}
+                        </div>
+                    </div>
+                </div>
+                <Show when=move || { n > 1 }>
+                    <div class="modal-links">
+                        <button class="link" on:click=move |_| set_all(true)>"Select all"</button>
+                        <button class="link" on:click=move |_| set_all(false)>"Select none"</button>
+                    </div>
+                </Show>
+                <div class="modal-list">{list}</div>
+                <div class="modal-actions">
+                    <button class="btn" on:click=move |_| cancel()>"Cancel"</button>
+                    <button class="btn primary" on:click=move |_| add()>
+                        {move || match chosen.get() {
+                            0 => "Add image only".to_string(),
+                            1 => "Add image + 1 note".to_string(),
+                            c => format!("Add image + {c} notes"),
+                        }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+}

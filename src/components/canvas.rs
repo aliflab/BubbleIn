@@ -228,6 +228,10 @@ pub fn Canvas() -> impl IntoView {
     });
 
     let _ = window_event_listener(ev::keydown, move |ev: KeyboardEvent| {
+        // The OCR review pop-up handles its own keys; don't edit the board behind it.
+        if store.review.with_untracked(Option::is_some) {
+            return;
+        }
         // Ctrl/Cmd+S works even while typing, and must not open the browser's "Save page".
         if (ev.ctrl_key() || ev.meta_key()) && ev.key().eq_ignore_ascii_case("s") {
             ev.prevent_default();

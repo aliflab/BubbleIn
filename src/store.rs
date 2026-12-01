@@ -25,6 +25,8 @@ pub struct Store {
     /// Result of the last manual save while it is shown; None hides it.
     pub saved: RwSignal<Option<bool>>,
     save_seq: StoredValue<u64>,
+    /// OCR result shown in the review pop-up; None when it is closed.
+    pub review: RwSignal<Option<crate::ocr::Review>>,
 }
 
 impl Store {
@@ -75,6 +77,7 @@ impl Store {
             canvas: NodeRef::new(),
             saved: RwSignal::new(None),
             save_seq: StoredValue::new(0),
+            review: RwSignal::new(None),
         }
     }
 
