@@ -61,6 +61,10 @@ pub fn Toolbar() -> impl IntoView {
                 }
             />
             <div class="sep"></div>
+            <button class="tb" title="Undo the last change (Ctrl+Z)" disabled=move || store.history.with(Vec::is_empty)
+                on:click=move |_| store.undo()>
+                {icon("undo")}<span class="lbl">"Undo"</span>
+            </button>
             <button class="tb" title="Save to this browser (Ctrl+S)" on:click=move |_| store.save_manual()>
                 {icon("save")}
                 <span class="lbl">{move || match store.saved.get() {

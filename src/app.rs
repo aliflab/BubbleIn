@@ -8,6 +8,7 @@ use std::time::Duration;
 pub fn App() -> impl IntoView {
     let store = Store::new();
     provide_context(store);
+    store.track_history();
 
     // Debounced autosave on any change to boards, viewport or active board.
     let generation = StoredValue::new(0u64);

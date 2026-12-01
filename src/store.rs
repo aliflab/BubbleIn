@@ -27,6 +27,19 @@ pub struct Store {
     save_seq: StoredValue<u64>,
     /// OCR result shown in the review pop-up; None when it is closed.
     pub review: RwSignal<Option<crate::ocr::Review>>,
+    /// Undo stack: board snapshots from before each settled change, newest last.
+    pub history: RwSignal<Vec<Vec<Board>>>,
+    /// The boards as of the last snapshot; compared against to detect a change.
+    committed: StoredValue<Vec<Board>>,
+    hist_seq: StoredValue<u64>,
+}
+
+const HISTORY_MAX: usize = 50;
+
+/// Same content, ignoring viewports (switching boards writes those, which isn't an edit).
+fn same_content(a: &[Board], b: &[Board]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| x.id == y.id && x.name == y.name && x.nodes == y.nodes && x.edges == y.edges)
 }
 
 impl Store {
@@ -43,6 +56,7 @@ impl Store {
             }
         };
         let vp0 = boards.iter().find(|b| b.id == active).map(|b| b.viewport).unwrap_or_default();
+        let committed = StoredValue::new(boards.clone());
         let boards = RwSignal::new(boards);
         let active = RwSignal::new(active);
         let selected = RwSignal::new(Vec::<String>::new());
@@ -78,6 +92,54 @@ impl Store {
             saved: RwSignal::new(None),
             save_seq: StoredValue::new(0),
             review: RwSignal::new(None),
+            history: RwSignal::new(vec![]),
+            committed,
+            hist_seq: StoredValue::new(0),
+        }
+    }
+
+    // ---- undo ----
+
+    /// Records an undo step 400 ms after board changes settle, so a drag or a burst of typing is one step.
+    pub fn track_history(&self) {
+        let s = *self;
+        Effect::new(move |_| {
+            s.boards.track();
+            s.hist_seq.update_value(|v| *v += 1);
+            let mine = s.hist_seq.get_value();
+            set_timeout(move || if s.hist_seq.get_value() == mine { s.commit_history() }, std::time::Duration::from_millis(400));
+        });
+    }
+
+    fn commit_history(&self) {
+        let cur = self.boards.get_untracked();
+        if self.committed.with_value(|c| same_content(c, &cur)) {
+            return;
+        }
+        let mut prev = cur;
+        self.committed.update_value(|c| std::mem::swap(c, &mut prev));
+        self.history.update(|h| {
+            h.push(prev);
+            if h.len() > HISTORY_MAX {
+                h.remove(0);
+            }
+        });
+    }
+
+    /// Rolls the boards back to before the last change.
+    pub fn undo(&self) {
+        self.commit_history(); // a change still settling counts as the step to undo
+        let Some(prev) = self.history.try_update(|h| h.pop()).flatten() else { return };
+        self.committed.set_value(prev.clone());
+        self.clear_selection();
+        self.editing.set(None);
+        self.connect_mode.set(false);
+        self.connect_from.set(None);
+        self.boards.set(prev);
+        // The active board may not exist in the older state (e.g. undoing "new board").
+        let active = self.active.get_untracked();
+        if let Some(first) = self.boards.with_untracked(|bs| (!bs.iter().any(|b| b.id == active)).then(|| bs.first().map(|b| b.id.clone())).flatten()) {
+            self.switch_board(first);
         }
     }
 
@@ -464,5 +526,21 @@ impl Store {
         self.switch_board(id);
         self.fit_view();
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn viewport_moves_are_not_edits() {
+        let a = vec![sample_board()];
+        let mut b = a.clone();
+        b[0].viewport.zoom = 2.0;
+        assert!(same_content(&a, &b), "switching boards only writes the viewport");
+        b[0].nodes[0].x += 1.0;
+        assert!(!same_content(&a, &b), "moving a bubble is an edit");
+        assert!(!same_content(&a, &[]), "deleting a board is an edit");
     }
 }

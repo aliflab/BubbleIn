@@ -276,6 +276,7 @@ pub fn Canvas() -> impl IntoView {
             "+" | "=" if !m => { store.zoom_by(1.2); true }
             "-" if !m => { store.zoom_by(1.0 / 1.2); true }
             "a" | "A" if m => { store.select_all(); true }
+            "z" | "Z" if m && !ev.shift_key() => { store.undo(); true }
             _ => false,
         };
         if handled {
