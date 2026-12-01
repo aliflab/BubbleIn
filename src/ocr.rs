@@ -1,6 +1,7 @@
-//! Image OCR: Tesseract.js does the reading (see ocr.js); this module decides which
-//! pieces of the recognised text are worth a bubble each.
+//! Image OCR: Tesseract.js does the reading (see ocr.js); this module turns everything it
+//! read into suggested notes, and flags the ones it is unsure about.
 use serde::Deserialize;
+use std::collections::HashSet;
 
 #[derive(Deserialize, Default)]
 pub struct Line {
@@ -14,18 +15,29 @@ pub struct Para {
     pub lines: Vec<Line>,
 }
 
+/// One suggested note. `sure` is false when OCR was unsure, so it starts unticked.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Suggestion {
+    pub text: String,
+    pub sure: bool,
+}
+
 /// An image read by OCR, waiting for the user to pick which notes to add.
 #[derive(Clone)]
 pub struct Review {
     pub name: String,
     pub thumb: String,
-    pub suggestions: Vec<String>,
+    pub suggestions: Vec<Suggestion>,
 }
 
 #[derive(Deserialize)]
 pub struct OcrResult {
     pub thumb: String,
+    /// Automatic-layout pass: paragraphs with their lines.
     pub paras: Vec<Para>,
+    /// Sparse-text pass: loose lines, used to catch text the first pass missed.
+    #[serde(default)]
+    pub sparse: Vec<Line>,
 }
 
 mod js {
@@ -46,8 +58,7 @@ pub async fn read_image(file: &web_sys::File) -> Result<OcrResult, String> {
     serde_json::from_str(&json.as_string().unwrap_or_default()).map_err(|e| e.to_string())
 }
 
-const MIN_CONFIDENCE: f64 = 55.0;
-const MAX_NODES: usize = 12;
+const SURE_CONFIDENCE: f64 = 55.0;
 const MAX_LEN: usize = 220;
 
 fn is_bullet(s: &str) -> bool {
@@ -68,12 +79,20 @@ fn strip_bullet(s: &str) -> &str {
     }
 }
 
-/// Mostly letters/digits, at least two of them, and the OCR engine was fairly sure.
-fn is_readable(l: &Line) -> bool {
-    let t = l.text.trim();
-    let alnum = t.chars().filter(|c| c.is_alphanumeric()).count();
-    let visible = t.chars().filter(|c| !c.is_whitespace()).count();
-    l.confidence >= MIN_CONFIDENCE && alnum >= 2 && alnum * 2 >= visible
+fn clean(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Lowercase letters/digits only: used to spot the same text read twice.
+fn norm(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// OCR was confident and the text is mostly letters/digits rather than stray symbols.
+fn looks_sure(text: &str, confidence: f64) -> bool {
+    let alnum = text.chars().filter(|c| c.is_alphanumeric()).count();
+    let visible = text.chars().filter(|c| !c.is_whitespace()).count();
+    confidence >= SURE_CONFIDENCE && alnum * 2 >= visible
 }
 
 /// Splits long prose at sentence ends into pieces of at most ~MAX_LEN chars.
@@ -98,30 +117,33 @@ fn chunk_prose(text: &str) -> Vec<String> {
     out
 }
 
-/// Picks the bubbles to create from OCR paragraphs:
-/// - unreadable / low-confidence lines are dropped;
-/// - list-like paragraphs (bullets, numbering, or 3+ short lines) give one bubble per line;
+/// Turns everything OCR read into suggested notes. Nothing with a letter or digit is dropped:
+/// - list-like paragraphs (bullets, numbering, or 3+ short lines) give one note per line;
 /// - prose paragraphs are joined (fixing hyphenated line breaks) and split at sentences if long;
-/// - duplicates are removed and the result is capped, with the overflow kept in the last bubble.
-pub fn pick_nodes(paras: &[Para]) -> Vec<String> {
-    let mut out: Vec<String> = vec![];
+/// - lines only the sparse pass found (scattered labels) are added one note each;
+/// - repeats are removed; low-confidence or symbol-heavy notes are kept but marked unsure.
+pub fn pick_nodes(paras: &[Para], sparse: &[Line]) -> Vec<Suggestion> {
+    let mut out: Vec<Suggestion> = vec![];
+    let mut push = |text: &str, sure: bool| out.push(Suggestion { text: text.to_string(), sure });
     for p in paras {
-        let lines: Vec<String> = p
+        let lines: Vec<(String, f64)> = p
             .lines
             .iter()
-            .filter(|l| is_readable(l))
-            .map(|l| l.text.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|l| l.text.chars().any(char::is_alphanumeric))
+            .map(|l| (clean(&l.text), l.confidence))
             .collect();
         if lines.is_empty() {
             continue;
         }
-        let bullets = lines.iter().filter(|l| is_bullet(l)).count();
-        let short = lines.iter().all(|l| l.chars().count() <= 40);
+        let bullets = lines.iter().filter(|l| is_bullet(&l.0)).count();
+        let short = lines.iter().all(|l| l.0.chars().count() <= 40);
         if (lines.len() >= 2 && bullets * 2 >= lines.len()) || (lines.len() >= 3 && short) {
-            out.extend(lines.iter().map(|l| strip_bullet(l).to_string()));
+            for (t, c) in &lines {
+                push(strip_bullet(t), looks_sure(t, *c));
+            }
         } else {
             let mut joined = String::new();
-            for l in &lines {
+            for (l, _) in &lines {
                 if joined.ends_with('-') && l.starts_with(char::is_lowercase) {
                     joined.pop();
                 } else if !joined.is_empty() {
@@ -129,16 +151,31 @@ pub fn pick_nodes(paras: &[Para]) -> Vec<String> {
                 }
                 joined.push_str(l);
             }
-            out.extend(chunk_prose(&joined));
+            let mean = lines.iter().map(|l| l.1).sum::<f64>() / lines.len() as f64;
+            for chunk in chunk_prose(&joined) {
+                push(&chunk, looks_sure(&chunk, mean));
+            }
         }
     }
-    let mut seen = std::collections::HashSet::new();
-    out.retain(|t| !t.is_empty() && seen.insert(t.to_lowercase()));
-    if out.len() > MAX_NODES {
-        // shortcut: overflow is merged into one bubble rather than dropped; revisit if images with lots of text are common.
-        let rest = out.split_off(MAX_NODES - 1).join("\n");
-        out.push(rest);
+
+    // Everything pass 1 read, normalised, to tell which sparse lines are new.
+    let seen_text: String = paras.iter().flat_map(|p| &p.lines).map(|l| norm(&l.text) + "|").collect();
+    let seen_words: HashSet<String> = paras.iter().flat_map(|p| &p.lines).flat_map(|l| l.text.split_whitespace().map(norm)).collect();
+    for l in sparse {
+        let n = norm(&l.text);
+        // Short labels must match a whole word, or "DB" would hide inside "feedback".
+        let already = if n.chars().count() < 4 { seen_words.contains(&n) } else { seen_text.contains(&n) };
+        if !n.is_empty() && !already {
+            let t = clean(&l.text);
+            push(strip_bullet(&t), looks_sure(&t, l.confidence));
+        }
     }
+
+    let mut seen = HashSet::new();
+    out.retain(|s| {
+        let n = norm(&s.text);
+        !n.is_empty() && seen.insert(n)
+    });
     out
 }
 
@@ -149,37 +186,65 @@ mod tests {
     fn para(lines: &[(&str, f64)]) -> Para {
         Para { lines: lines.iter().map(|(t, c)| Line { text: t.to_string(), confidence: *c }).collect() }
     }
+    fn texts(s: &[Suggestion]) -> Vec<&str> {
+        s.iter().map(|s| s.text.as_str()).collect()
+    }
 
     #[test]
     fn list_splits_per_line_and_strips_bullets() {
         let p = para(&[("• Apples", 90.0), ("• Pears", 90.0), ("2) Plums", 90.0)]);
-        assert_eq!(pick_nodes(&[p]), vec!["Apples", "Pears", "Plums"]);
+        let s = pick_nodes(&[p], &[]);
+        assert_eq!(texts(&s), vec!["Apples", "Pears", "Plums"]);
+        assert!(s.iter().all(|s| s.sure));
     }
 
     #[test]
     fn prose_joins_lines_and_fixes_hyphens() {
         let p = para(&[("The quick brown fox jumps over the lazy dog and keeps run-", 92.0), ("ning far away.", 92.0)]);
-        assert_eq!(pick_nodes(&[p]), vec!["The quick brown fox jumps over the lazy dog and keeps running far away."]);
+        assert_eq!(texts(&pick_nodes(&[p], &[])), vec!["The quick brown fox jumps over the lazy dog and keeps running far away."]);
     }
 
     #[test]
-    fn drops_junk_and_low_confidence_and_dupes() {
-        let p1 = para(&[("|~ — ;", 90.0), ("Real title", 95.0)]);
+    fn keeps_unsure_text_but_flags_it() {
+        let p1 = para(&[("Real title", 95.0)]);
         let p2 = para(&[("garbled", 20.0)]);
-        let p3 = para(&[("real TITLE", 90.0)]);
-        assert_eq!(pick_nodes(&[p1, p2, p3]), vec!["Real title"]);
+        let p3 = para(&[("|~ — ; x", 90.0)]);
+        let p4 = para(&[("— ;", 90.0), ("real TITLE", 90.0)]);
+        let s = pick_nodes(&[p1, p2, p3, p4], &[]);
+        assert_eq!(s, vec![
+            Suggestion { text: "Real title".into(), sure: true },
+            Suggestion { text: "garbled".into(), sure: false },
+            Suggestion { text: "|~ — ; x".into(), sure: false },
+        ]);
     }
 
     #[test]
-    fn long_prose_is_chunked_and_output_capped() {
-        let sentence = "This sentence is about forty characters. ";
-        let p = para(&[(&sentence.repeat(20), 90.0)]);
-        let nodes = pick_nodes(&[p]);
-        assert!(nodes.len() > 1 && nodes.iter().all(|n| n.len() <= MAX_LEN + 45), "{nodes:?}");
+    fn single_digits_and_short_labels_are_kept() {
+        let s = pick_nodes(&[para(&[("5", 90.0)]), para(&[("Q3", 90.0)])], &[]);
+        assert_eq!(texts(&s), vec!["5", "Q3"]);
+    }
 
-        let many: Vec<Para> = (0..20).map(|i| para(&[(&format!("Item number {i}"), 90.0)])).collect();
-        let nodes = pick_nodes(&many);
-        assert_eq!(nodes.len(), MAX_NODES);
-        assert!(nodes.last().unwrap().contains("Item number 19"));
+    #[test]
+    fn sparse_pass_adds_only_new_text() {
+        let p = para(&[("Load Balancer feedback", 90.0)]);
+        let sparse = [
+            Line { text: "load balancer".into(), confidence: 80.0 },
+            Line { text: "DB".into(), confidence: 80.0 },
+            Line { text: "Database".into(), confidence: 80.0 },
+            Line { text: "Cache".into(), confidence: 30.0 },
+        ];
+        let s = pick_nodes(&[p], &sparse);
+        assert_eq!(texts(&s), vec!["Load Balancer feedback", "DB", "Database", "Cache"]);
+        assert!(!s[3].sure);
+    }
+
+    #[test]
+    fn long_prose_is_chunked_and_nothing_is_capped() {
+        let sentence = "This sentence is about forty characters. ";
+        let nodes = pick_nodes(&[para(&[(&sentence.repeat(20), 90.0)])], &[]);
+        assert!(nodes.len() > 1 && nodes.iter().all(|n| n.text.len() <= MAX_LEN + 45), "{nodes:?}");
+
+        let many: Vec<Para> = (0..30).map(|i| para(&[(&format!("Item number {i}"), 90.0)])).collect();
+        assert_eq!(pick_nodes(&many, &[]).len(), 30);
     }
 }

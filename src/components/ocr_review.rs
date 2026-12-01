@@ -12,7 +12,8 @@ pub fn OcrReview() -> impl IntoView {
 #[component]
 fn ReviewCard(review: Review) -> impl IntoView {
     let store = expect_context::<Store>();
-    let rows = RwSignal::new(review.suggestions.iter().map(|s| (true, s.clone())).collect::<Vec<_>>());
+    let rows = RwSignal::new(review.suggestions.iter().map(|s| (s.sure, s.text.clone())).collect::<Vec<_>>());
+    let unsure = review.suggestions.iter().filter(|s| !s.sure).count();
     let chosen = Memo::new(move |_| rows.with(|r| r.iter().filter(|(on, t)| *on && !t.trim().is_empty()).count()));
     let (name, thumb) = (StoredValue::new(review.name.clone()), StoredValue::new(review.thumb.clone()));
 
@@ -37,12 +38,14 @@ fn ReviewCard(review: Review) -> impl IntoView {
     let list = (0..n)
         .map(|i| {
             let on = move || rows.with(|r| r[i].0);
+            let tag = (!review.suggestions[i].sure).then(|| view! { <span class="unsure" title="OCR was not confident about this text">"check"</span> });
             view! {
                 <label class=move || if on() { "suggestion" } else { "suggestion off" }>
                     <input type="checkbox" prop:checked=on
                         on:change=move |e| { let v = event_target_checked(&e); rows.update(|r| r[i].0 = v) } />
                     <textarea class="panel-text" rows="2" prop:value=rows.with_untracked(|r| r[i].1.clone())
                         on:input=move |e| { let v = event_target_value(&e); rows.update(|r| r[i].1 = v) }></textarea>
+                    {tag}
                 </label>
             }
         })
@@ -62,7 +65,11 @@ fn ReviewCard(review: Review) -> impl IntoView {
                         <div class="panel-title">{review.name.clone()}</div>
                         <div class="muted">
                             {if n == 0 { "No readable text found in this image.".to_string() }
-                             else { format!("{n} suggested note{} · tick the ones to add, edit any text", if n == 1 { "" } else { "s" }) }}
+                             else {
+                                 let s = if n == 1 { "" } else { "s" };
+                                 let extra = if unsure > 0 { format!(" · {unsure} unclear, left unticked") } else { String::new() };
+                                 format!("{n} piece{s} of text found{extra} · tick the ones to add, edit any text")
+                             }}
                         </div>
                     </div>
                 </div>

@@ -52,7 +52,7 @@ pub fn Toolbar() -> impl IntoView {
                         match res {
                             Ok(r) => store.review.set(Some(crate::ocr::Review {
                                 name: file.name(),
-                                suggestions: crate::ocr::pick_nodes(&r.paras),
+                                suggestions: crate::ocr::pick_nodes(&r.paras, &r.sparse),
                                 thumb: r.thumb,
                             })),
                             Err(msg) => { let _ = window().alert_with_message(&format!("Could not read the image: {msg}")); }
