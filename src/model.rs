@@ -25,6 +25,9 @@ pub struct Node {
     /// Center of the bubble in world coordinates.
     pub x: f64,
     pub y: f64,
+    /// Small JPEG data URL for image bubbles (kept small: it lives in localStorage).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
 }
 
 /// Undirected relationship between two nodes.
@@ -97,7 +100,7 @@ impl Board {
 
     pub fn add_node(&mut self, text: &str, kind: Kind, x: f64, y: f64) -> String {
         let id = new_id("n_");
-        self.nodes.push(Node { id: id.clone(), text: text.to_string(), kind, x, y });
+        self.nodes.push(Node { id: id.clone(), text: text.to_string(), kind, x, y, image: None });
         id
     }
 

@@ -342,6 +342,7 @@ fn Bubble(id: String, on_down: NodeCb, on_handle: NodeCb) -> impl IntoView {
         Memo::new(move |_| store.with_board(|b| b.node(&id).cloned()).flatten())
     };
     let content = Memo::new(move |_| node.with(|n| n.as_ref().map(|n| (n.text.clone(), n.kind))));
+    let image = Memo::new(move |_| node.with(|n| n.as_ref().and_then(|n| n.image.clone())));
     let is_edit = {
         let id = id.clone();
         Memo::new(move |_| store.editing.with(|e| e.as_deref() == Some(id.as_str())))
@@ -370,6 +371,7 @@ fn Bubble(id: String, on_down: NodeCb, on_handle: NodeCb) -> impl IntoView {
             let mut c = String::from(if kind == Kind::Central { "bubble central" } else { "bubble connected" });
             if store.selected.with(|s| s.contains(&id)) { c += " selected"; }
             if is_edit.get() { c += " editing"; }
+            if image.with(Option::is_some) { c += " has-image"; }
             if store.focus.with(|f| f.as_ref().is_some_and(|f| !f.contains(&id))) { c += " dim"; }
             if store.connect_from.with(|f| f.as_deref() == Some(id.as_str())) { c += " link-src"; }
             c
@@ -380,9 +382,18 @@ fn Bubble(id: String, on_down: NodeCb, on_handle: NodeCb) -> impl IntoView {
 
     let (id_down, id_handle, id_edit, id_editor) = (id.clone(), id.clone(), id.clone(), id.clone());
     let (id_add, id_link, id_kind, id_del) = (id.clone(), id.clone(), id.clone(), id.clone());
+    let id_img = id.clone();
 
     view! {
         <div class=class style=style node_ref=el on:pointerdown=move |ev| on_down.run((ev, id_down.clone()))>
+            {move || image.get().map(|src| { let id_img = id_img.clone(); view! {
+                <img class="thumb" src=src alt="" draggable="false"
+                    on:load=move |_| if let Some(e) = el.get_untracked() {
+                        // re-measure once the picture has its real size
+                        let size = (e.offset_width() as f64, e.offset_height() as f64);
+                        store.sizes.update_value(|m| { m.insert(id_img.clone(), size); });
+                    } />
+            }})}
             <Show
                 when=move || is_edit.get()
                 fallback=move || view! { <div class="text">{text}</div> }

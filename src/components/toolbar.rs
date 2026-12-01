@@ -6,6 +6,8 @@ use leptos::prelude::*;
 pub fn Toolbar() -> impl IntoView {
     let store = expect_context::<Store>();
     let file_input = NodeRef::<leptos::html::Input>::new();
+    let image_input = NodeRef::<leptos::html::Input>::new();
+    let reading = RwSignal::new(false);
     let no_selection = move || store.selected.with(Vec::is_empty);
     let zoom = move || format!("{}%", (store.vp.get().zoom * 100.0).round());
     view! {
@@ -34,6 +36,32 @@ pub fn Toolbar() -> impl IntoView {
             <button class="tb icon" title="Zoom in (+)" on:click=move |_| store.zoom_by(1.2)>{icon("plus")}</button>
             <button class="tb icon" title="Fit to screen (F)" on:click=move |_| store.fit_view()>{icon("fit")}</button>
             <button class="tb icon" title="Reset view (0)" on:click=move |_| store.reset_view()>{icon("reset")}</button>
+            <button class="tb" title="Add an image and turn its text into connected bubbles" disabled=move || reading.get()
+                on:click=move |_| if let Some(i) = image_input.get_untracked() { i.click() }>
+                {icon("image")}<span class="lbl">{move || if reading.get() { "Reading…" } else { "Image" }}</span>
+            </button>
+            <input type="file" accept="image/*" style="display:none" node_ref=image_input
+                on:change=move |_| {
+                    let Some(input) = image_input.get_untracked() else { return };
+                    let Some(file) = input.files().and_then(|f| f.get(0)) else { return };
+                    input.set_value("");
+                    reading.set(true);
+                    leptos::task::spawn_local(async move {
+                        let res = crate::ocr::read_image(&file).await;
+                        reading.set(false);
+                        match res {
+                            Ok(r) => {
+                                let texts = crate::ocr::pick_nodes(&r.paras);
+                                store.add_image(&file.name(), r.thumb, &texts);
+                                if texts.is_empty() {
+                                    let _ = window().alert_with_message("No readable text was found in this image. The image was added on its own.");
+                                }
+                            }
+                            Err(msg) => { let _ = window().alert_with_message(&format!("Could not read the image: {msg}")); }
+                        }
+                    });
+                }
+            />
             <div class="sep"></div>
             <button class="tb" title="Save to this browser (Ctrl+S)" on:click=move |_| store.save_manual()>
                 {icon("save")}

@@ -7,6 +7,9 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='12' cy='17' r='9' fill='%236d5cf4'/%3E%3Ccircle cx='25' cy='8' r='5' fill='%23a5a8ff'/%3E%3C/svg%3E" />
     <link data-trunk rel="css" href="styles.css" />
     <link data-trunk rel="rust" data-wasm-opt="z" />
+    <!-- OCR for image uploads; the engine and English data download on first use. -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" defer></script>
+    <script data-trunk src="ocr.js"></script>
   </head>
   <body></body>
 </html>

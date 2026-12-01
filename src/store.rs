@@ -2,6 +2,9 @@ use crate::{csv, download, layout, model::*, storage};
 use leptos::{html, prelude::*};
 use std::collections::{HashMap, HashSet};
 
+/// Room an image thumbnail takes in a bubble before the DOM has measured it (see .thumb in styles.css).
+const IMAGE_H: f64 = 170.0;
+
 /// All app state. Copy handle shared through context.
 #[derive(Clone, Copy)]
 pub struct Store {
@@ -192,7 +195,10 @@ impl Store {
             b.nodes
                 .iter()
                 .map(|n| {
-                    let (w, h) = m.get(&n.id).copied().unwrap_or_else(|| layout::estimate_size(&n.text, n.kind));
+                    let (w, h) = m.get(&n.id).copied().unwrap_or_else(|| {
+                        let (w, h) = layout::estimate_size(&n.text, n.kind);
+                        if n.image.is_some() { (w.max(250.0), h + IMAGE_H) } else { (w, h) }
+                    });
                     (n.x, n.y, w, h)
                 })
                 .collect()
@@ -311,27 +317,52 @@ impl Store {
     pub fn add_connected(&self, parent: Option<String>) {
         let Some(p) = parent.or_else(|| self.selected.get_untracked().last().cloned()) else { return };
         let mut new_id = None;
-        self.update_board(|b| {
-            let Some(pn) = b.node(&p).cloned() else { return };
-            // Fan new children away from the parent's existing links.
-            let (mut sx, mut sy) = (0.0, 0.0);
-            for nb in b.neighbors(&p).filter_map(|id| b.node(id)) {
-                sx += nb.x - pn.x;
-                sy += nb.y - pn.y;
-            }
-            let start = if sx == 0.0 && sy == 0.0 { 0.0 } else { (-sy).atan2(-sx) };
-            let rects = self.rects(b);
-            let (pw, ph) = b.nodes.iter().zip(&rects).find(|(n, _)| n.id == p).map_or((160.0, 50.0), |(_, r)| (r.2, r.3));
-            let text = "New detail";
-            let size = layout::estimate_size(text, Kind::Connected);
-            let (x, y) = layout::find_free_spot(&rects, (pn.x, pn.y), size, pw.max(ph) / 2.0 + 110.0, 90.0, start);
-            let id = b.add_node(text, Kind::Connected, x, y);
-            b.connect(&p, &id);
-            new_id = Some(id);
-        });
+        self.update_board(|b| new_id = self.add_child(b, &p, "New detail"));
         if let Some(id) = new_id {
             self.select_one(id.clone());
             self.editing.set(Some(id));
+        }
+    }
+
+    /// Adds a connected node with `text` in a free spot next to `p`, linked to it.
+    fn add_child(&self, b: &mut Board, p: &str, text: &str) -> Option<String> {
+        let pn = b.node(p).cloned()?;
+        // Fan new children away from the parent's existing links.
+        let (mut sx, mut sy) = (0.0, 0.0);
+        for nb in b.neighbors(p).filter_map(|id| b.node(id)) {
+            sx += nb.x - pn.x;
+            sy += nb.y - pn.y;
+        }
+        let start = if sx == 0.0 && sy == 0.0 { 0.0 } else { (-sy).atan2(-sx) };
+        let rects = self.rects(b);
+        let (pw, ph) = b.nodes.iter().zip(&rects).find(|(n, _)| n.id == p).map_or((160.0, 50.0), |(_, r)| (r.2, r.3));
+        let size = layout::estimate_size(text, Kind::Connected);
+        let (x, y) = layout::find_free_spot(&rects, (pn.x, pn.y), size, pw.max(ph) / 2.0 + 110.0, 90.0, start);
+        let id = b.add_node(text, Kind::Connected, x, y);
+        b.connect(p, &id);
+        Some(id)
+    }
+
+    /// Adds an image bubble near the view center with one connected bubble per extracted text.
+    pub fn add_image(&self, name: &str, thumb: String, texts: &[String]) {
+        let (w, h) = self.canvas_size();
+        let anchor = self.screen_to_world(w / 2.0, h / 2.0);
+        let mut new_id = None;
+        self.update_board(|b| {
+            let rects = self.rects(b);
+            let size = layout::estimate_size(name, Kind::Central);
+            let (x, y) = layout::find_free_spot(&rects, anchor, (size.0.max(250.0), size.1 + IMAGE_H), 0.0, 160.0, 0.0);
+            let id = b.add_node(name, Kind::Central, x, y);
+            if let Some(n) = b.node_mut(&id) {
+                n.image = Some(thumb);
+            }
+            for t in texts {
+                self.add_child(b, &id, t);
+            }
+            new_id = Some(id);
+        });
+        if let Some(id) = new_id {
+            self.select_one(id);
         }
     }
 

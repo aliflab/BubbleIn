@@ -5,6 +5,7 @@ mod download;
 mod icons;
 mod layout;
 mod model;
+mod ocr;
 mod storage;
 mod store;
 

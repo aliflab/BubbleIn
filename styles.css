@@ -84,6 +84,8 @@ button { font: inherit; color: inherit; }
   transition: box-shadow 0.15s, opacity 0.2s, border-color 0.15s;
 }
 .bubble .text { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 19px; }
+.bubble.has-image { border-radius: 20px; padding: 10px 12px 12px; }
+.bubble .thumb { display: block; max-width: 220px; max-height: 150px; margin: 0 auto 8px; border-radius: 12px; pointer-events: none; }
 .bubble.central {
   max-width: 280px; padding: 18px 26px; border-radius: 999px; border: 0;
   background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff;
