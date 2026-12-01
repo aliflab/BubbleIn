@@ -5,6 +5,7 @@ use leptos::prelude::*;
 #[component]
 pub fn Toolbar() -> impl IntoView {
     let store = expect_context::<Store>();
+    let file_input = NodeRef::<leptos::html::Input>::new();
     let no_selection = move || store.selected.with(Vec::is_empty);
     let zoom = move || format!("{}%", (store.vp.get().zoom * 100.0).round());
     view! {
@@ -37,6 +38,27 @@ pub fn Toolbar() -> impl IntoView {
             <button class="tb" title="Export this board as CSV" on:click=move |_| store.export_csv()>
                 {icon("download")}<span class="lbl">"Export CSV"</span>
             </button>
+            <button class="tb" title="Import a CSV as a new board" on:click=move |_| {
+                if let Some(i) = file_input.get_untracked() { i.click() }
+            }>
+                {icon("upload")}<span class="lbl">"Import CSV"</span>
+            </button>
+            <input type="file" accept=".csv,text/csv" style="display:none" node_ref=file_input
+                on:change=move |_| {
+                    let Some(input) = file_input.get_untracked() else { return };
+                    let Some(file) = input.files().and_then(|f| f.get(0)) else { return };
+                    input.set_value(""); // allow re-importing the same file
+                    leptos::task::spawn_local(async move {
+                        let res = match wasm_bindgen_futures::JsFuture::from(file.text()).await {
+                            Ok(v) => store.import_csv(&v.as_string().unwrap_or_default()),
+                            Err(_) => Err("Could not read the file".into()),
+                        };
+                        if let Err(msg) = res {
+                            let _ = window().alert_with_message(&format!("Import failed: {msg}"));
+                        }
+                    });
+                }
+            />
         </div>
     }
 }

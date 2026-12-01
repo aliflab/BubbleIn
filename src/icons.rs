@@ -12,6 +12,7 @@ pub fn icon(name: &str) -> impl IntoView {
         "fit" => "<path d='M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5'/>",
         "reset" => "<path d='M3 12a9 9 0 1 0 3-6.7L3 8'/><path d='M3 3v5h5'/>",
         "download" => "<path d='M12 3v12M7 10l5 5 5-5M5 21h14'/>",
+        "upload" => "<path d='M12 15V3M7 8l5-5 5 5M5 21h14'/>",
         "menu" => "<path d='M4 6h16M4 12h16M4 18h16'/>",
         "copy" => "<rect x='9' y='9' width='12' height='12' rx='2'/><path d='M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1'/>",
         "central" => "<circle cx='12' cy='12' r='8'/><circle cx='12' cy='12' r='3' fill='currentColor'/>",

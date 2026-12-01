@@ -394,4 +394,22 @@ impl Store {
         let file = format!("{}.csv", if safe.is_empty() { "board" } else { safe });
         download::download_text(&file, "text/csv;charset=utf-8", &data);
     }
+
+    /// Adds the CSV as a new board (fresh ids, unique name); existing boards are untouched.
+    pub fn import_csv(&self, text: &str) -> Result<(), String> {
+        let mut b = csv::csv_to_board(text)?;
+        let base = b.name.clone();
+        self.boards.with_untracked(|bs| {
+            let mut i = 2;
+            while bs.iter().any(|x| x.name == b.name) {
+                b.name = format!("{base} ({i})");
+                i += 1;
+            }
+        });
+        let id = b.id.clone();
+        self.boards.update(|bs| bs.push(b));
+        self.switch_board(id);
+        self.fit_view();
+        Ok(())
+    }
 }
