@@ -527,6 +527,25 @@ impl Store {
         self.select_one(into.to_string());
     }
 
+    /// Splits a bubble into one bubble per paragraph/line, placed below it, and selects them all.
+    pub fn split_node(&self, id: &str) {
+        self.sizes.update_value(|m| { m.remove(id); }); // its text shrinks
+        let mut ids = vec![id.to_string()];
+        self.update_board(|b| {
+            for nid in b.split(id) {
+                let rects: Vec<_> = self.rects(b).into_iter().zip(&b.nodes).filter(|(_, n)| n.id != nid).map(|(r, _)| r).collect();
+                let n = b.node(&nid).unwrap();
+                let (x, y) = layout::find_free_spot(&rects, (n.x, n.y), layout::estimate_size(&n.text, n.kind), 0.0, 90.0, std::f64::consts::FRAC_PI_2);
+                let n = b.node_mut(&nid).unwrap();
+                (n.x, n.y) = (x, y);
+                ids.push(nid);
+            }
+        });
+        self.editing.set(None);
+        self.sel_edge.set(None);
+        self.selected.set(ids);
+    }
+
     pub fn delete_selected(&self) {
         if let Some(e) = self.sel_edge.get_untracked() {
             return self.disconnect(&e);

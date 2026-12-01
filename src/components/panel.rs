@@ -47,7 +47,7 @@ fn NodePanel(id: String) -> impl IntoView {
     };
     let kind = move || node.with(|n| n.as_ref().map_or(Kind::Connected, |n| n.kind));
     let text = move || node.with(|n| n.as_ref().map(|n| n.text.clone()).unwrap_or_default());
-    let (id_in, id_blur, id_c, id_k, id_add, id_del) = (id.clone(), id.clone(), id.clone(), id.clone(), id.clone(), id.clone());
+    let (id_in, id_blur, id_c, id_k, id_add, id_del, id_split) = (id.clone(), id.clone(), id.clone(), id.clone(), id.clone(), id.clone(), id.clone());
 
     view! {
         <div class="panel">
@@ -82,6 +82,10 @@ fn NodePanel(id: String) -> impl IntoView {
             </Show>
             <div class="panel-actions">
                 <button class="btn" on:click=move |_| store.add_connected(Some(id_add.clone()))>{icon("plus")}"Add connected"</button>
+                <Show when=move || text().trim().contains('\n')>
+                    <button class="btn" title="One bubble per paragraph (or per line), each keeping these links"
+                        on:click={let id = id_split.clone(); move |_| store.split_node(&id)}>{icon("swap")}"Split"</button>
+                </Show>
                 <button class="btn danger" on:click=move |_| store.delete_nodes(&[id_del.clone()])>{icon("trash")}"Delete"</button>
             </div>
         </div>

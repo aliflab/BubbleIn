@@ -130,6 +130,38 @@ impl Board {
     /// Combines `others` into `into`: texts are appended (one per line), the first image is kept,
     /// the result is central if any part was, and all links move to `into` (self-links dropped,
     /// duplicates folded with their labels kept).
+    /// Undoes a merge: splits a bubble's text at blank lines (or at every line if there are none).
+    /// The first piece stays in the bubble, with its image; each other piece becomes a new bubble
+    /// of the same kind at the same spot, with the same links and labels. Returns the new ids.
+    pub fn split(&mut self, id: &str) -> Vec<String> {
+        let Some(n) = self.node(id).cloned() else { return vec![] };
+        let text = n.text.replace("\r\n", "\n");
+        let text = text.trim();
+        let sep = if text.lines().any(|l| l.trim().is_empty()) { "\n\n" } else { "\n" };
+        let parts: Vec<&str> = text.split(sep).map(str::trim).filter(|p| !p.is_empty()).collect();
+        if parts.len() < 2 {
+            return vec![];
+        }
+        self.node_mut(id).unwrap().text = parts[0].to_string();
+        let links: Vec<(String, String)> = self
+            .edges
+            .iter()
+            .filter_map(|e| if e.a == id { Some((e.b.clone(), e.label.clone())) } else if e.b == id { Some((e.a.clone(), e.label.clone())) } else { None })
+            .collect();
+        parts[1..]
+            .iter()
+            .map(|t| {
+                let new = self.add_node(t, n.kind, n.x, n.y);
+                for (other, label) in &links {
+                    if self.connect(other, &new).is_some() {
+                        self.edges.last_mut().unwrap().label = label.clone();
+                    }
+                }
+                new
+            })
+            .collect()
+    }
+
     pub fn merge(&mut self, into: &str, others: &[String]) {
         let others: Vec<String> = others.iter().filter(|o| *o != into && self.node(o).is_some()).cloned().collect();
         let Some(target) = self.node(into).cloned() else { return };
@@ -263,6 +295,24 @@ mod tests {
         assert_eq!(b.nodes.len(), 2);
         assert_eq!(b.edges.len(), 1);
         assert_eq!(b.neighbors(&a).collect::<Vec<_>>(), vec![y.as_str()]);
+    }
+
+    #[test]
+    fn split_copies_links_and_undoes_merge() {
+        let mut b = Board::new("t");
+        let hub = b.add_node("hub", Kind::Central, 0.0, 0.0);
+        let x = b.add_node("x\ny\n\n", Kind::Connected, 0.0, 0.0);
+        b.connect(&hub, &x);
+        b.edges[0].label = "uses".into();
+        let new = b.split(&x);
+        assert_eq!(new.len(), 1);
+        assert_eq!((b.node(&x).unwrap().text.as_str(), b.node(&new[0]).unwrap().text.as_str()), ("x", "y"));
+        assert!(b.edges.iter().any(|e| e.a == hub && e.b == new[0] && e.label == "uses"));
+
+        let p = b.add_node("a\nstill a\n\nb", Kind::Connected, 0.0, 0.0);
+        let new = b.split(&p);
+        assert_eq!((b.node(&p).unwrap().text.as_str(), b.node(&new[0]).unwrap().text.as_str()), ("a\nstill a", "b"));
+        assert!(b.split(&hub).is_empty(), "one line: nothing to split");
     }
 
     #[test]
