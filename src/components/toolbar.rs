@@ -65,29 +65,6 @@ pub fn Toolbar() -> impl IntoView {
             <button class="tb" title="Paste text and pick notes from it" on:click=move |_| paste.set(Some(String::new()))>
                 {icon("copy")}<span class="lbl">"Paste text"</span>
             </button>
-            {move || paste_open.get().then(|| {
-                let submit = move || {
-                    let text = paste.get_untracked().unwrap_or_default();
-                    if text.trim().is_empty() { return }
-                    paste.set(None);
-                    store.review.set(Some(crate::ocr::review_from_paste(&text)));
-                };
-                view! {
-                    <div class="modal-backdrop" on:keydown=move |e| if e.key() == "Escape" { paste.set(None) }>
-                        <div class="modal" role="dialog" aria-modal="true" aria-label="Paste text">
-                            <div class="panel-title">"Paste text"</div>
-                            <div class="muted">"A short first line becomes the central bubble; each list item or paragraph becomes a suggested note."</div>
-                            <textarea class="panel-text" rows="12" autofocus aria-label="Text to turn into bubbles"
-                                on:input=move |e| paste.set(Some(event_target_value(&e)))></textarea>
-                            <div class="modal-actions">
-                                <button class="btn" on:click=move |_| paste.set(None)>"Cancel"</button>
-                                <button class="btn primary" disabled=move || paste.with(|t| t.as_deref().unwrap_or("").trim().is_empty())
-                                    on:click=move |_| submit()>"Suggest bubbles"</button>
-                            </div>
-                        </div>
-                    </div>
-                }
-            })}
             <div class="sep"></div>
             <button class="tb" title="Undo the last change (Ctrl+Z)" disabled=move || store.history.with(Vec::is_empty)
                 on:click=move |_| store.undo()>
@@ -126,5 +103,28 @@ pub fn Toolbar() -> impl IntoView {
                 }
             />
         </div>
+        {move || paste_open.get().then(|| {
+            let submit = move || {
+                let text = paste.get_untracked().unwrap_or_default();
+                if text.trim().is_empty() { return }
+                paste.set(None);
+                store.review.set(Some(crate::ocr::review_from_paste(&text)));
+            };
+            view! {
+                <div class="modal-backdrop" on:keydown=move |e| if e.key() == "Escape" { paste.set(None) }>
+                    <div class="modal" role="dialog" aria-modal="true" aria-label="Paste text">
+                        <div class="panel-title">"Paste text"</div>
+                        <div class="muted">"A short first line becomes the central bubble; each list item or paragraph becomes a suggested note."</div>
+                        <textarea class="panel-text" rows="12" autofocus aria-label="Text to turn into bubbles"
+                            on:input=move |e| paste.set(Some(event_target_value(&e)))></textarea>
+                        <div class="modal-actions">
+                            <button class="btn" on:click=move |_| paste.set(None)>"Cancel"</button>
+                            <button class="btn primary" disabled=move || paste.with(|t| t.as_deref().unwrap_or("").trim().is_empty())
+                                on:click=move |_| submit()>"Suggest bubbles"</button>
+                        </div>
+                    </div>
+                </div>
+            }
+        })}
     }
 }
