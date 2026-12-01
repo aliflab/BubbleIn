@@ -21,7 +21,8 @@ fn ReviewCard(review: Review) -> impl IntoView {
     let centrals = StoredValue::new(store.centrals());
     let has_centrals = centrals.with_value(|c| !c.is_empty());
 
-    let keep_image = RwSignal::new(true);
+    let has_image = !review.thumb.is_empty(); // pasted text has no image
+    let keep_image = RwSignal::new(has_image);
     let cancel = move || store.review.set(None);
     let add = move || {
         let notes: Vec<(String, String)> = rows.with_untracked(|r| {
@@ -43,7 +44,7 @@ fn ReviewCard(review: Review) -> impl IntoView {
 
     // <option>s for a "connect to" dropdown; `selected` is the current parent id.
     let options = move |selected: String| {
-        let new_label = if keep_image.get() { "This image (new)" } else { "New bubble named after the file" };
+        let new_label = if keep_image.get() { "This image (new)".to_string() } else { format!("New bubble \"{}\"", name.get_value()) };
         let mut opts = vec![view! { <option value="" selected=selected.is_empty()>{new_label}</option> }.into_any()];
         centrals.with_value(|c| {
             for (id, label) in c {
@@ -84,18 +85,20 @@ fn ReviewCard(review: Review) -> impl IntoView {
 
     view! {
         <div class="modal-backdrop">
-            <div class="modal" role="dialog" aria-modal="true" aria-label="Pick notes from the image">
+            <div class="modal" role="dialog" aria-modal="true" aria-label="Pick notes">
                 <div class="modal-head">
+                    <Show when=move || has_image>
                     <label class=move || if keep_image.get() { "suggestion image-pick" } else { "suggestion image-pick off" }
                         title="Add the image itself (untick to leave it out)">
                         <input type="checkbox" prop:checked=move || keep_image.get()
                             on:change=move |e| keep_image.set(event_target_checked(&e)) />
-                        <img class="modal-thumb" src=review.thumb.clone() alt="Uploaded image" />
+                        <img class="modal-thumb" src=thumb.get_value() alt="Uploaded image" />
                     </label>
+                    </Show>
                     <div>
                         <div class="panel-title">{review.name.clone()}</div>
                         <div class="muted">
-                            {if n == 0 { "No readable text found in this image.".to_string() }
+                            {if n == 0 { "No readable text found.".to_string() }
                              else {
                                  let s = if n == 1 { "" } else { "s" };
                                  let extra = if unsure > 0 { format!(" · {unsure} unclear, left unticked") } else { String::new() };

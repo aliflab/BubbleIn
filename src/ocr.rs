@@ -179,6 +179,27 @@ pub fn pick_nodes(paras: &[Para], sparse: &[Line]) -> Vec<Suggestion> {
     out
 }
 
+/// Pasted text as a review: blank lines split paragraphs, then the same rules as OCR.
+/// A short first line followed by more text becomes the hub bubble's name.
+pub fn review_from_paste(text: &str) -> Review {
+    let text = text.trim();
+    let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+    let (name, body) = if first.trim().chars().count() <= 60 && !rest.trim().is_empty() {
+        (clean(strip_bullet(first)), rest)
+    } else {
+        ("Pasted text".to_string(), text)
+    };
+    let mut paras = vec![Para::default()];
+    for l in body.lines() {
+        if l.trim().is_empty() {
+            paras.push(Para::default());
+        } else {
+            paras.last_mut().unwrap().lines.push(Line { text: l.to_string(), confidence: 100.0 });
+        }
+    }
+    Review { name, thumb: String::new(), suggestions: pick_nodes(&paras, &[]) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,6 +257,15 @@ mod tests {
         let s = pick_nodes(&[p], &sparse);
         assert_eq!(texts(&s), vec!["Load Balancer feedback", "DB", "Database", "Cache"]);
         assert!(!s[3].sure);
+    }
+
+    #[test]
+    fn paste_uses_title_as_hub_and_splits_like_ocr() {
+        let r = review_from_paste("Fruit\r\n- Apples\n- Pears\r\n  \r\nThey grow on trees\nin orchards.\r\n");
+        assert_eq!(r.name, "Fruit");
+        assert_eq!(texts(&r.suggestions), vec!["Apples", "Pears", "They grow on trees in orchards."]);
+        assert!(r.suggestions.iter().all(|s| s.sure));
+        assert_eq!(review_from_paste("just one line").name, "Pasted text");
     }
 
     #[test]
