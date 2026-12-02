@@ -1,11 +1,11 @@
 use crate::layout;
-use crate::model::{Board, Kind};
+use crate::model::{safe_url, Board, Kind};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-const HEADER: [&str; 10] = [
+const HEADER: [&str; 11] = [
     "Board", "Node ID", "Node Text", "Node Type",
-    "Connected Node ID", "Connected Node Text", "Relationship", "Edge ID", "X", "Y",
+    "Connected Node ID", "Connected Node Text", "Relationship", "Edge ID", "X", "Y", "Link",
 ];
 
 fn field(s: &str) -> Cow<'_, str> {
@@ -29,6 +29,7 @@ pub fn board_to_csv(b: &Board) -> String {
     push_row(&mut out, &HEADER);
     for n in &b.nodes {
         let (x, y) = (n.x.to_string(), n.y.to_string());
+        let link = n.url.as_deref().unwrap_or("");
         let mut linked = false;
         for e in b.edges.iter().filter(|e| e.a == n.id || e.b == n.id) {
             linked = true;
@@ -41,11 +42,11 @@ pub fn board_to_csv(b: &Board) -> String {
             };
             push_row(&mut out, &[
                 &b.name, &n.id, &n.text, n.kind.label(), other_id,
-                other.map_or("", |o| o.text.as_str()), &rel, &e.id, &x, &y,
+                other.map_or("", |o| o.text.as_str()), &rel, &e.id, &x, &y, link,
             ]);
         }
         if !linked {
-            push_row(&mut out, &[&b.name, &n.id, &n.text, n.kind.label(), "", "", "", "", &x, &y]);
+            push_row(&mut out, &[&b.name, &n.id, &n.text, n.kind.label(), "", "", "", "", &x, &y, link]);
         }
     }
     out
@@ -117,6 +118,8 @@ pub fn csv_to_board(s: &str) -> Result<Board, String> {
             .filter(|(x, y)| x.is_finite() && y.is_finite());
         let (x, y) = pos.unwrap_or_default();
         let id = b.add_node(col(r, 2), kind, x, y);
+        // The file may have been edited by hand: same validation as the Link field.
+        b.node_mut(&id).unwrap().url = safe_url(col(r, 10));
         if pos.is_none() {
             unplaced.push(id.clone());
         }
@@ -196,7 +199,7 @@ mod tests {
         assert!(rows[1].contains("\"Line1\nLine2\""));
         assert!(rows[2].contains("\"uses, a lot\""));
         assert!(rows[1].contains("Central ↔ Connected"));
-        assert!(rows[5].ends_with("lonely,Connected,,,,,1.5,-2"));
+        assert!(rows[5].ends_with("lonely,Connected,,,,,1.5,-2,"));
     }
 
     #[test]
@@ -204,13 +207,14 @@ mod tests {
         let mut b = sample_board();
         b.nodes[0].text = "Quote \"x\", line\nbreak".into();
         b.add_node("lonely", Kind::Connected, 900.0, 900.0);
+        b.nodes[1].url = Some("https://example.com/a,b".into());
         let r = csv_to_board(&board_to_csv(&b)).unwrap();
         assert_eq!(r.name, b.name);
         assert_ne!(r.id, b.id);
         assert_eq!(r.nodes.len(), b.nodes.len());
         for (o, n) in b.nodes.iter().zip(&r.nodes) {
             assert_ne!(o.id, n.id);
-            assert_eq!((&o.text, o.kind, o.x, o.y), (&n.text, n.kind, n.x, n.y));
+            assert_eq!((&o.text, o.kind, o.x, o.y, &o.url), (&n.text, n.kind, n.x, n.y, &n.url));
         }
         assert_eq!(r.edges.len(), b.edges.len());
         assert!(r.edges.iter().all(|e| b.edges.iter().all(|o| o.id != e.id)));
@@ -229,7 +233,7 @@ mod tests {
     fn legacy_csv_without_positions_gets_laid_out() {
         let csv = board_to_csv(&sample_board());
         let legacy: String = csv.split("\r\n")
-            .map(|l| { let mut p: Vec<&str> = l.rsplitn(3, ',').collect(); p.reverse(); if p.len() == 3 { p[0].to_string() } else { l.to_string() } })
+            .map(|l| { let mut p: Vec<&str> = l.rsplitn(4, ',').collect(); p.reverse(); if p.len() == 4 { p[0].to_string() } else { l.to_string() } })
             .collect::<Vec<_>>().join("\r\n");
         assert!(!legacy.contains(",X,Y"));
         let r = csv_to_board(&legacy).unwrap();
@@ -242,6 +246,15 @@ mod tests {
                 assert!(apart, "{} overlaps {}", a.text, c.text);
             }
         }
+    }
+
+    #[test]
+    fn imported_links_are_validated() {
+        let mut b = Board::new("t");
+        b.add_node("a", Kind::Central, 0.0, 0.0);
+        b.nodes[0].url = Some("https://ok.io".into());
+        let csv = board_to_csv(&b).replace("https://ok.io", "javascript:alert(1)");
+        assert_eq!(csv_to_board(&csv).unwrap().nodes[0].url, None);
     }
 
     #[test]
