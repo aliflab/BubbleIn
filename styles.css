@@ -291,9 +291,32 @@ button { font: inherit; color: inherit; }
 .chat-empty b { color: var(--text); }
 .chat-example { text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 8px 10px; cursor: pointer; font: inherit; color: #3a3f52; }
 .chat-example:hover { border-color: var(--accent); color: var(--accent); }
-.chat-input { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); align-items: flex-end; }
-.chat-input textarea { flex: 1; resize: none; }
-.chat-input .btn { height: 38px; }
+.chat-input { padding: 10px 12px 12px; border-top: 1px solid var(--line); background: #fafbfd; }
+.composer {
+  display: flex; align-items: flex-end; gap: 6px; padding: 6px 6px 6px 14px;
+  background: #fff; border: 1.5px solid var(--line); border-radius: 18px;
+  box-shadow: 0 1px 2px rgba(20, 24, 40, 0.04); transition: border-color 0.15s, box-shadow 0.15s;
+}
+.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(91, 91, 240, 0.12); }
+/* Grows with the text up to ~8 lines, then scrolls. */
+.composer-text {
+  flex: 1; min-width: 0; border: 0; outline: none; resize: none; background: transparent; padding: 7px 0;
+  font: inherit; font-size: 14px; line-height: 20px; color: var(--text);
+  field-sizing: content; min-height: 34px; max-height: 176px; overflow-y: auto;
+}
+.composer-text::placeholder { color: #9aa0b4; }
+.send-btn {
+  flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%; cursor: pointer; color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2)); transition: transform 0.12s, opacity 0.15s;
+}
+.send-btn:hover:not(:disabled) { transform: scale(1.06); }
+.send-btn:disabled { opacity: 0.35; cursor: default; }
+.send-btn.busy { opacity: 1; animation: send-pulse 1s ease-in-out infinite; }
+@keyframes send-pulse { 50% { opacity: 0.55; } }
+.composer-hint { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 0 6px; font-size: 11px; color: var(--muted); }
+.composer-hint kbd { font: inherit; font-weight: 600; padding: 0 4px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: #fff; }
+@media (prefers-reduced-motion: reduce) { .send-btn.busy { animation: none; } }
 
 @media (max-width: 768px) {
   .chat-fab { right: 14px; bottom: 76px; }

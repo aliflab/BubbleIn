@@ -158,13 +158,20 @@ pub fn Chat() -> impl IntoView {
                     </Show>
                 </div>
                 <div class="chat-input">
-                    <textarea class="panel-text" rows="3" aria-label="Message"
-                        placeholder="Paste text, or describe a change… (Enter to send, Shift+Enter for a new line)"
-                        prop:value=move || draft.get()
-                        on:input=move |e| draft.set(event_target_value(&e))
-                        on:keydown=move |e: web_sys::KeyboardEvent| if e.key() == "Enter" && !e.shift_key() { e.prevent_default(); send() }></textarea>
-                    <button class="btn primary" title="Send" aria-label="Send"
-                        disabled=move || busy.get() || draft.with(|d| d.trim().is_empty()) on:click=move |_| send()>{icon("send")}</button>
+                    <div class="composer">
+                        <textarea class="composer-text" rows="1" aria-label="Message"
+                            placeholder="Paste text or describe a change…"
+                            prop:value=move || draft.get()
+                            on:input=move |e| draft.set(event_target_value(&e))
+                            on:keydown=move |e: web_sys::KeyboardEvent| if e.key() == "Enter" && !e.shift_key() { e.prevent_default(); send() }></textarea>
+                        <button class=move || if busy.get() { "send-btn busy" } else { "send-btn" }
+                            title="Send (Enter)" aria-label="Send"
+                            disabled=move || busy.get() || draft.with(|d| d.trim().is_empty()) on:click=move |_| send()>{icon("send")}</button>
+                    </div>
+                    <div class="composer-hint">
+                        <span><kbd>"Enter"</kbd>" send · "<kbd>"Shift+Enter"</kbd>" new line"</span>
+                        <span>{move || state.with(|s| s.settings.provider.label())}</span>
+                    </div>
                 </div>
             </aside>
         </Show>
