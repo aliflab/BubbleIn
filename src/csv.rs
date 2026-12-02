@@ -1,11 +1,12 @@
 use crate::layout;
-use crate::model::{safe_url, Board, Kind};
+use crate::model::{hex_color, new_id, safe_url, Board, Kind};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-const HEADER: [&str; 11] = [
+const HEADER: [&str; 15] = [
     "Board", "Node ID", "Node Text", "Node Type",
     "Connected Node ID", "Connected Node Text", "Relationship", "Edge ID", "X", "Y", "Link",
+    "Group", "Color", "Text Color", "Group Color",
 ];
 
 fn field(s: &str) -> Cow<'_, str> {
@@ -30,6 +31,11 @@ pub fn board_to_csv(b: &Board) -> String {
     for n in &b.nodes {
         let (x, y) = (n.x.to_string(), n.y.to_string());
         let link = n.url.as_deref().unwrap_or("");
+        let s = |o: &Option<String>| o.clone().unwrap_or_default();
+        let group = s(&n.group);
+        let style = [link, &group, &s(&n.color), &s(&n.text_color), &s(&n.group.as_ref().and_then(|g| b.group_colors.get(g).cloned()))]
+            .map(str::to_string);
+        let style: Vec<&str> = style.iter().map(String::as_str).collect();
         let mut linked = false;
         for e in b.edges.iter().filter(|e| e.a == n.id || e.b == n.id) {
             linked = true;
@@ -40,13 +46,13 @@ pub fn board_to_csv(b: &Board) -> String {
             } else {
                 e.label.clone()
             };
-            push_row(&mut out, &[
-                &b.name, &n.id, &n.text, n.kind.label(), other_id,
-                other.map_or("", |o| o.text.as_str()), &rel, &e.id, &x, &y, link,
-            ]);
+            push_row(&mut out, &[&[b.name.as_str(),
+                &n.id, &n.text, n.kind.label(), other_id,
+                other.map_or("", |o| o.text.as_str()), &rel, &e.id, &x, &y,
+            ][..], &style].concat());
         }
         if !linked {
-            push_row(&mut out, &[&b.name, &n.id, &n.text, n.kind.label(), "", "", "", "", &x, &y, link]);
+            push_row(&mut out, &[&[b.name.as_str(), &n.id, &n.text, n.kind.label(), "", "", "", "", &x, &y][..], &style].concat());
         }
     }
     out
@@ -107,6 +113,7 @@ pub fn csv_to_board(s: &str) -> Result<Board, String> {
     let mut b = Board::new(name);
 
     let mut map: HashMap<String, String> = HashMap::new();
+    let mut groups: HashMap<String, String> = HashMap::new();
     let mut unplaced = vec![];
     for r in &data {
         let old = col(r, 1);
@@ -119,7 +126,16 @@ pub fn csv_to_board(s: &str) -> Result<Board, String> {
         let (x, y) = pos.unwrap_or_default();
         let id = b.add_node(col(r, 2), kind, x, y);
         // The file may have been edited by hand: same validation as the Link field.
-        b.node_mut(&id).unwrap().url = safe_url(col(r, 10));
+        let group = Some(col(r, 11).trim()).filter(|g| !g.is_empty())
+            .map(|g| groups.entry(g.to_string()).or_insert_with(|| new_id("g_")).clone());
+        if let (Some(g), Some(c)) = (&group, hex_color(col(r, 14))) {
+            b.group_colors.insert(g.clone(), c);
+        }
+        let n = b.node_mut(&id).unwrap();
+        n.url = safe_url(col(r, 10));
+        n.color = hex_color(col(r, 12));
+        n.text_color = hex_color(col(r, 13));
+        n.group = group;
         if pos.is_none() {
             unplaced.push(id.clone());
         }
@@ -199,7 +215,7 @@ mod tests {
         assert!(rows[1].contains("\"Line1\nLine2\""));
         assert!(rows[2].contains("\"uses, a lot\""));
         assert!(rows[1].contains("Central ↔ Connected"));
-        assert!(rows[5].ends_with("lonely,Connected,,,,,1.5,-2,"));
+        assert!(rows[5].ends_with("lonely,Connected,,,,,1.5,-2,,,,,"));
     }
 
     #[test]
@@ -208,6 +224,11 @@ mod tests {
         b.nodes[0].text = "Quote \"x\", line\nbreak".into();
         b.add_node("lonely", Kind::Connected, 900.0, 900.0);
         b.nodes[1].url = Some("https://example.com/a,b".into());
+        b.nodes[1].color = Some("#fef3c7".into());
+        b.nodes[2].text_color = Some("#ffffff".into());
+        let ids = [b.nodes[1].id.clone(), b.nodes[2].id.clone()];
+        b.set_group(&ids, Some("g_old".into()));
+        b.group_colors.insert("g_old".into(), "#10b981".into());
         let r = csv_to_board(&board_to_csv(&b)).unwrap();
         assert_eq!(r.name, b.name);
         assert_ne!(r.id, b.id);
@@ -215,7 +236,12 @@ mod tests {
         for (o, n) in b.nodes.iter().zip(&r.nodes) {
             assert_ne!(o.id, n.id);
             assert_eq!((&o.text, o.kind, o.x, o.y, &o.url), (&n.text, n.kind, n.x, n.y, &n.url));
+            assert_eq!((&o.color, &o.text_color, o.group.is_some()), (&n.color, &n.text_color, n.group.is_some()));
         }
+        let g = r.nodes[1].group.clone().unwrap();
+        assert_ne!(g, "g_old");
+        assert_eq!(r.nodes[2].group.as_ref(), Some(&g));
+        assert_eq!(r.group_colors.get(&g).map(String::as_str), Some("#10b981"));
         assert_eq!(r.edges.len(), b.edges.len());
         assert!(r.edges.iter().all(|e| b.edges.iter().all(|o| o.id != e.id)));
         let labels: Vec<&str> = r.edges.iter().map(|e| e.label.as_str()).filter(|l| !l.is_empty()).collect();
@@ -233,7 +259,7 @@ mod tests {
     fn legacy_csv_without_positions_gets_laid_out() {
         let csv = board_to_csv(&sample_board());
         let legacy: String = csv.split("\r\n")
-            .map(|l| { let mut p: Vec<&str> = l.rsplitn(4, ',').collect(); p.reverse(); if p.len() == 4 { p[0].to_string() } else { l.to_string() } })
+            .map(|l| { let mut p: Vec<&str> = l.rsplitn(8, ',').collect(); p.reverse(); if p.len() == 8 { p[0].to_string() } else { l.to_string() } })
             .collect::<Vec<_>>().join("\r\n");
         assert!(!legacy.contains(",X,Y"));
         let r = csv_to_board(&legacy).unwrap();
@@ -253,8 +279,10 @@ mod tests {
         let mut b = Board::new("t");
         b.add_node("a", Kind::Central, 0.0, 0.0);
         b.nodes[0].url = Some("https://ok.io".into());
-        let csv = board_to_csv(&b).replace("https://ok.io", "javascript:alert(1)");
-        assert_eq!(csv_to_board(&csv).unwrap().nodes[0].url, None);
+        b.nodes[0].color = Some("#ffffff".into());
+        let csv = board_to_csv(&b).replace("https://ok.io", "javascript:alert(1)").replace("#ffffff", "red;position:fixed");
+        let n = &csv_to_board(&csv).unwrap().nodes[0];
+        assert_eq!((&n.url, &n.color), (&None, &None));
     }
 
     #[test]

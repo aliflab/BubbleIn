@@ -366,7 +366,7 @@ impl std::fmt::Display for OpSummary {
 }
 
 /// "#rrggbb" lowercased; anything else is rejected (the value goes into a style attribute).
-fn hex_color(c: &str) -> Option<String> {
+pub fn hex_color(c: &str) -> Option<String> {
     let h = c.trim().strip_prefix('#')?;
     (h.len() == 6 && h.chars().all(|c| c.is_ascii_hexdigit())).then(|| format!("#{}", h.to_ascii_lowercase()))
 }
