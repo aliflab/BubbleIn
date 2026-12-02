@@ -566,6 +566,34 @@ impl Store {
         self.update_board(|b| b.set_group(&sel, on.then(|| new_id("g_"))));
     }
 
+    /// Applies the AI's ops to the active board as one undo step; returns what changed.
+    /// New bubbles with a parent fan out around it; others go near the view center.
+    pub fn apply_ops(&self, ops: &[Op]) -> OpSummary {
+        let (w, h) = self.canvas_size();
+        let anchor = self.screen_to_world(w / 2.0, h / 2.0);
+        let mut summary = OpSummary::default();
+        self.update_board(|b| {
+            summary = b.apply_ops(ops, |b, text, kind, parent| {
+                let id = parent.and_then(|p| self.add_child(b, p, text)).unwrap_or_else(|| {
+                    let rects = self.rects(b);
+                    let (x, y) = layout::find_free_spot(&rects, anchor, layout::estimate_size(text, kind), 0.0, 160.0, 0.0);
+                    b.add_node(text, kind, x, y)
+                });
+                if let Some(n) = b.node_mut(&id) {
+                    n.kind = kind;
+                }
+                id
+            });
+        });
+        self.clear_selection();
+        self.editing.set(None);
+        if summary.added > 0 {
+            let s = *self;
+            request_animation_frame(move || s.fit_view()); // after the new bubbles are measured
+        }
+        summary
+    }
+
     /// Applies `f` to each bubble in `ids` (used for colors).
     pub fn paint(&self, ids: &[String], f: impl Fn(&mut Node)) {
         self.update_board(|b| b.nodes.iter_mut().filter(|n| ids.contains(&n.id)).for_each(&f));

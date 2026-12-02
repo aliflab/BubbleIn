@@ -281,6 +281,200 @@ impl Board {
     }
 }
 
+/// One board change asked for by the AI. Ids are existing bubble ids or the `ref` of an earlier `add`.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Op {
+    Add {
+        #[serde(rename = "ref", default)]
+        key: Option<String>,
+        text: String,
+        #[serde(default)]
+        kind: Option<Kind>,
+        #[serde(default)]
+        parent: Option<String>,
+    },
+    Edit { id: String, text: String },
+    Delete { id: String },
+    Connect { a: String, b: String, #[serde(default)] label: Option<String> },
+    Disconnect { a: String, b: String },
+    #[serde(rename = "kind")]
+    SetKind { id: String, kind: Kind },
+    /// Some("") resets a color; None leaves it.
+    Color { id: String, #[serde(default)] color: Option<String>, #[serde(default)] text_color: Option<String> },
+    Group { ids: Vec<String> },
+    Ungroup { ids: Vec<String> },
+    RenameBoard { name: String },
+}
+
+#[derive(Default, Debug, PartialEq)]
+pub struct OpSummary {
+    pub added: usize,
+    pub edited: usize,
+    pub deleted: usize,
+    pub linked: usize,
+    pub unlinked: usize,
+    pub recolored: usize,
+    pub grouped: usize,
+    pub renamed: bool,
+    pub skipped: usize,
+}
+
+impl OpSummary {
+    pub fn changed(&self) -> bool {
+        *self != OpSummary { skipped: self.skipped, ..Default::default() }
+    }
+}
+
+impl std::fmt::Display for OpSummary {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let n = |c: usize, one: &str, many: &str| match c { 0 => None, 1 => Some(format!("1 {one}")), c => Some(format!("{c} {many}")) };
+        let parts: Vec<String> = [
+            n(self.added, "bubble added", "bubbles added"),
+            n(self.edited, "edited", "edited"),
+            n(self.deleted, "deleted", "deleted"),
+            n(self.linked, "link added", "links added"),
+            n(self.unlinked, "link removed", "links removed"),
+            n(self.recolored, "recolored", "recolored"),
+            n(self.grouped, "group changed", "groups changed"),
+            self.renamed.then(|| "board renamed".to_string()),
+            n(self.skipped, "change skipped (unknown bubble or bad value)", "changes skipped (unknown bubble or bad value)"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if parts.is_empty() { write!(f, "No changes") } else { write!(f, "{}", parts.join(" · ")) }
+    }
+}
+
+/// "#rrggbb" lowercased; anything else is rejected (the value goes into a style attribute).
+fn hex_color(c: &str) -> Option<String> {
+    let h = c.trim().strip_prefix('#')?;
+    (h.len() == 6 && h.chars().all(|c| c.is_ascii_hexdigit())).then(|| format!("#{}", h.to_ascii_lowercase()))
+}
+
+/// Ok(None) = leave as is; Ok(Some(None)) = reset; Err = invalid.
+fn color_change(c: &Option<String>) -> Result<Option<Option<String>>, ()> {
+    match c.as_deref().map(str::trim) {
+        None => Ok(None),
+        Some("" | "default" | "none") => Ok(Some(None)),
+        Some(v) => hex_color(v).map(|h| Some(Some(h))).ok_or(()),
+    }
+}
+
+impl Board {
+    fn resolve(&self, refs: &HashMap<String, String>, id: &str) -> Option<String> {
+        refs.get(id).cloned().or_else(|| self.node(id).map(|n| n.id.clone()))
+    }
+
+    /// Applies AI ops, skipping (and counting) any that name unknown bubbles or bad values.
+    /// `add(board, text, kind, parent)` places a new bubble (linked to `parent` if given) and returns its id.
+    pub fn apply_ops(&mut self, ops: &[Op], mut add: impl FnMut(&mut Board, &str, Kind, Option<&str>) -> String) -> OpSummary {
+        let mut refs = HashMap::new();
+        let mut s = OpSummary::default();
+        for op in ops {
+            let ok = match op {
+                Op::Add { key, text, kind, parent } => {
+                    let text = text.trim();
+                    let parent = parent.as_deref().and_then(|p| self.resolve(&refs, p));
+                    if text.is_empty() {
+                        false
+                    } else {
+                        let kind = kind.unwrap_or(if parent.is_some() { Kind::Connected } else { Kind::Central });
+                        let id = add(self, text, kind, parent.as_deref());
+                        if let Some(k) = key {
+                            refs.insert(k.clone(), id);
+                        }
+                        s.added += 1;
+                        true
+                    }
+                }
+                Op::Edit { id, text } => match (self.resolve(&refs, id), text.trim()) {
+                    (Some(id), t) if !t.is_empty() => {
+                        self.node_mut(&id).unwrap().text = t.to_string();
+                        s.edited += 1;
+                        true
+                    }
+                    _ => false,
+                },
+                Op::Delete { id } => match self.resolve(&refs, id) {
+                    Some(id) => {
+                        self.delete_nodes(&[id]);
+                        s.deleted += 1;
+                        true
+                    }
+                    None => false,
+                },
+                Op::Connect { a, b, label } => match (self.resolve(&refs, a), self.resolve(&refs, b)) {
+                    (Some(a), Some(b)) if a != b => {
+                        self.connect(&a, &b);
+                        if let Some(l) = label {
+                            if let Some(e) = self.edges.iter_mut().find(|e| (e.a == a && e.b == b) || (e.a == b && e.b == a)) {
+                                e.label = l.trim().to_string();
+                            }
+                        }
+                        s.linked += 1;
+                        true
+                    }
+                    _ => false,
+                },
+                Op::Disconnect { a, b } => match (self.resolve(&refs, a), self.resolve(&refs, b)) {
+                    (Some(a), Some(b)) => {
+                        let before = self.edges.len();
+                        self.edges.retain(|e| !((e.a == a && e.b == b) || (e.a == b && e.b == a)));
+                        s.unlinked += before - self.edges.len();
+                        before != self.edges.len()
+                    }
+                    _ => false,
+                },
+                Op::SetKind { id, kind } => match self.resolve(&refs, id) {
+                    Some(id) => {
+                        self.node_mut(&id).unwrap().kind = *kind;
+                        s.edited += 1;
+                        true
+                    }
+                    None => false,
+                },
+                Op::Color { id, color, text_color } => match (self.resolve(&refs, id), color_change(color), color_change(text_color)) {
+                    (Some(id), Ok(c), Ok(t)) => {
+                        let n = self.node_mut(&id).unwrap();
+                        if let Some(c) = c {
+                            n.color = c;
+                        }
+                        if let Some(t) = t {
+                            n.text_color = t;
+                        }
+                        s.recolored += 1;
+                        true
+                    }
+                    _ => false,
+                },
+                Op::Group { ids } | Op::Ungroup { ids } => {
+                    let ids: Vec<String> = ids.iter().filter_map(|i| self.resolve(&refs, i)).collect();
+                    let grouping = matches!(op, Op::Group { .. });
+                    if ids.is_empty() || (grouping && ids.len() < 2) {
+                        false
+                    } else {
+                        self.set_group(&ids, grouping.then(|| new_id("g_")));
+                        s.grouped += 1;
+                        true
+                    }
+                }
+                Op::RenameBoard { name } if !name.trim().is_empty() => {
+                    self.name = name.trim().to_string();
+                    s.renamed = true;
+                    true
+                }
+                Op::RenameBoard { .. } => false,
+            };
+            if !ok {
+                s.skipped += 1;
+            }
+        }
+        s
+    }
+}
+
 pub fn sample_board() -> Board {
     use Kind::*;
     let mut b = Board::new("AWS Architecture");
@@ -336,6 +530,41 @@ mod tests {
         assert_eq!(b.nodes.len(), 2);
         assert_eq!(b.edges.len(), 1);
         assert_eq!(b.neighbors(&a).collect::<Vec<_>>(), vec![y.as_str()]);
+    }
+
+    #[test]
+    fn apply_ops_resolves_refs_and_skips_bad_ones() {
+        let mut b = Board::new("t");
+        let old = b.add_node("Old", Kind::Connected, 0.0, 0.0);
+        let json = r##"[
+            {"op":"add","ref":"c","text":"AWS","kind":"central"},
+            {"op":"add","ref":"s3","text":"S3","parent":"c"},
+            {"op":"connect","a":"s3","b":"OLD","label":"stores"},
+            {"op":"color","id":"s3","color":"#FF0000"},
+            {"op":"color","id":"s3","color":"red;position:fixed"},
+            {"op":"edit","id":"nope","text":"x"},
+            {"op":"group","ids":["c","s3"]},
+            {"op":"rename_board","name":"Cloud"}
+        ]"##
+        .replace("OLD", &old);
+        let ops: Vec<Op> = serde_json::from_str(&json).unwrap();
+        let s = b.apply_ops(&ops, |b, text, kind, parent| {
+            let id = b.add_node(text, kind, 0.0, 0.0);
+            if let Some(p) = parent {
+                b.connect(p, &id);
+            }
+            id
+        });
+        assert_eq!((s.added, s.linked, s.recolored, s.grouped, s.skipped, s.renamed), (2, 1, 1, 1, 2, true));
+        let s3 = b.nodes.iter().find(|n| n.text == "S3").unwrap();
+        let aws = b.nodes.iter().find(|n| n.text == "AWS").unwrap();
+        assert_eq!((aws.kind, s3.kind, s3.color.as_deref()), (Kind::Central, Kind::Connected, Some("#ff0000")));
+        assert!(s3.group.is_some() && s3.group == aws.group);
+        assert!(b.edges.iter().any(|e| e.a == aws.id && e.b == s3.id));
+        assert!(b.edges.iter().any(|e| e.a == s3.id && e.b == old && e.label == "stores"));
+        assert_eq!(b.name, "Cloud");
+        assert!(s.to_string().starts_with("2 bubbles added"), "{s}");
+        assert!(s.changed() && !OpSummary { skipped: 3, ..Default::default() }.changed());
     }
 
     #[test]
