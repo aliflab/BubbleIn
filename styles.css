@@ -232,6 +232,8 @@ button { font: inherit; color: inherit; }
   background: var(--panel); border-radius: 16px; box-shadow: 0 20px 60px rgba(20, 24, 40, 0.25); font-size: 13px;
 }
 .modal-head { display: flex; gap: 12px; align-items: center; }
+/* Let the paste box's text area shrink on short screens so the buttons stay visible. */
+.modal > textarea { min-height: 80px; flex: 1 1 auto; resize: vertical; }
 .modal-head > div { min-width: 0; overflow-wrap: anywhere; }
 .modal-thumb { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; flex: none; border: 1px solid var(--line); }
 .modal-links { display: flex; gap: 14px; }

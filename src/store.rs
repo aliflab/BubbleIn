@@ -29,6 +29,8 @@ pub struct Store {
     save_seq: StoredValue<u64>,
     /// OCR result shown in the review pop-up; None when it is closed.
     pub review: RwSignal<Option<crate::ocr::Review>>,
+    /// Text in the paste pop-up; None when it is closed.
+    pub paste: RwSignal<Option<String>>,
     /// Bubble the dragged bubbles will merge into if dropped now.
     pub merge_target: RwSignal<Option<String>>,
     /// Undo stack: board snapshots from before each settled change, newest last.
@@ -97,6 +99,7 @@ impl Store {
             saved: RwSignal::new(None),
             save_seq: StoredValue::new(0),
             review: RwSignal::new(None),
+            paste: RwSignal::new(None),
             merge_target: RwSignal::new(None),
             history: RwSignal::new(vec![]),
             committed,

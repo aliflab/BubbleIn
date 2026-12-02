@@ -8,8 +8,7 @@ pub fn Toolbar() -> impl IntoView {
     let file_input = NodeRef::<leptos::html::Input>::new();
     let image_input = NodeRef::<leptos::html::Input>::new();
     let reading = RwSignal::new(false);
-    let paste = RwSignal::new(None::<String>); // Some(text) while the paste box is open
-    let paste_open = Memo::new(move |_| paste.with(Option::is_some)); // so typing doesn't re-render the box
+    let paste = store.paste;
     let no_selection = move || store.selected.with(Vec::is_empty);
     let zoom = move || format!("{}%", (store.vp.get().zoom * 100.0).round());
     view! {
@@ -116,28 +115,37 @@ pub fn Toolbar() -> impl IntoView {
                 }
             />
         </div>
-        {move || paste_open.get().then(|| {
-            let submit = move || {
-                let text = paste.get_untracked().unwrap_or_default();
-                if text.trim().is_empty() { return }
-                paste.set(None);
-                store.review.set(Some(crate::ocr::review_from_paste(&text)));
-            };
-            view! {
-                <div class="modal-backdrop" on:keydown=move |e| if e.key() == "Escape" { paste.set(None) }>
-                    <div class="modal" role="dialog" aria-modal="true" aria-label="Paste text">
-                        <div class="panel-title">"Paste text"</div>
-                        <div class="muted">"A short first line becomes the central bubble; each list item or paragraph becomes a suggested note."</div>
-                        <textarea class="panel-text" rows="12" autofocus aria-label="Text to turn into bubbles"
-                            on:input=move |e| paste.set(Some(event_target_value(&e)))></textarea>
-                        <div class="modal-actions">
-                            <button class="btn" on:click=move |_| paste.set(None)>"Cancel"</button>
-                            <button class="btn primary" disabled=move || paste.with(|t| t.as_deref().unwrap_or("").trim().is_empty())
-                                on:click=move |_| submit()>"Suggest bubbles"</button>
-                        </div>
+    }
+}
+
+/// Pop-up where text is pasted; its notes then go to the same review pop-up as an image's.
+/// Rendered outside the toolbar's row, which ignores pointer events.
+#[component]
+pub fn PasteBox() -> impl IntoView {
+    let store = expect_context::<Store>();
+    let paste = store.paste;
+    let paste_open = Memo::new(move |_| paste.with(Option::is_some)); // so typing doesn't re-render the box
+    {move || paste_open.get().then(|| {
+        let submit = move || {
+            let text = paste.get_untracked().unwrap_or_default();
+            if text.trim().is_empty() { return }
+            paste.set(None);
+            store.review.set(Some(crate::ocr::review_from_paste(&text)));
+        };
+        view! {
+            <div class="modal-backdrop" on:keydown=move |e| if e.key() == "Escape" { paste.set(None) }>
+                <div class="modal" role="dialog" aria-modal="true" aria-label="Paste text">
+                    <div class="panel-title">"Paste text"</div>
+                    <div class="muted">"A short first line becomes the central bubble; each list item or paragraph becomes a suggested note."</div>
+                    <textarea class="panel-text" rows="12" autofocus aria-label="Text to turn into bubbles"
+                        on:input=move |e| paste.set(Some(event_target_value(&e)))></textarea>
+                    <div class="modal-actions">
+                        <button class="btn" on:click=move |_| paste.set(None)>"Cancel"</button>
+                        <button class="btn primary" disabled=move || paste.with(|t| t.as_deref().unwrap_or("").trim().is_empty())
+                            on:click=move |_| submit()>"Suggest bubbles"</button>
                     </div>
                 </div>
-            }
-        })}
-    }
+            </div>
+        }
+    })}
 }
