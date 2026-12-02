@@ -12,6 +12,9 @@
     <script data-trunk src="ocr.js"></script>
     <!-- AI chat: browser-side fetch to the provider the user picked (their own key). -->
     <script data-trunk src="ai.js"></script>
+    <!-- Google Drive sync: Google sign-in, then drive.js talks to the Drive API with the user's token. -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script data-trunk src="drive.js"></script>
   </head>
   <body></body>
 </html>

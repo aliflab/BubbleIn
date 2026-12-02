@@ -82,9 +82,11 @@ pub fn Toolbar() -> impl IntoView {
                 on:click=move |_| store.undo()>
                 {icon("undo")}<span class="lbl">"Undo"</span>
             </button>
-            <button class="tb" title="Save to this browser (Ctrl+S)" on:click=move |_| store.save_manual()>
+            <button class="tb" title="Save to this browser, and to Google Drive if this board is linked (Ctrl+S)"
+                disabled=move || store.syncing.get() on:click=move |_| store.save_manual()>
                 {icon("save")}
                 <span class="lbl">{move || match store.saved.get() {
+                    _ if store.syncing.get() => "Saving…",
                     Some(true) => "Saved ✓",
                     Some(false) => "Save failed",
                     None => "Save",
@@ -97,6 +99,9 @@ pub fn Toolbar() -> impl IntoView {
                 if let Some(i) = file_input.get_untracked() { i.click() }
             }>
                 {icon("upload")}<span class="lbl">"Import CSV"</span>
+            </button>
+            <button class="tb" title="Save to or open from Google Drive" on:click=move |_| store.drive_open.set(true)>
+                {icon("cloud")}<span class="lbl">"Drive"</span>
             </button>
             <input type="file" accept=".csv,text/csv" style="display:none" node_ref=file_input
                 on:change=move |_| {

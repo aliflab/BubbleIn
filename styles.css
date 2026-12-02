@@ -264,6 +264,15 @@ button { font: inherit; color: inherit; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
 .modal-actions { display: flex; gap: 8px; }
 .modal-actions .btn { height: 36px; font-size: 13px; }
+.drive-modal code { font-size: 11.5px; background: #f0f1f6; padding: 1px 4px; border-radius: 4px; overflow-wrap: anywhere; }
+.drive-files { max-height: 240px; gap: 4px; }
+.drive-file {
+  display: flex; justify-content: space-between; gap: 10px; text-align: left; cursor: pointer; font: inherit; font-size: 13px;
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--text);
+}
+.drive-file:hover:not(:disabled) { border-color: var(--accent); }
+.drive-file > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.drive-file > span:last-child { flex: none; font-size: 12px; }
 
 .edge-ends { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .edge-ends span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

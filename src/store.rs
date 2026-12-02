@@ -1,4 +1,4 @@
-use crate::{csv, download, layout, model::*, storage};
+use crate::{csv, download, drive, layout, model::*, storage};
 use leptos::{html, prelude::*};
 use std::collections::{HashMap, HashSet};
 
@@ -27,6 +27,11 @@ pub struct Store {
     /// Result of the last manual save while it is shown; None hides it.
     pub saved: RwSignal<Option<bool>>,
     save_seq: StoredValue<u64>,
+    /// Google Drive setup and which Drive file each board saves to.
+    pub drive: RwSignal<drive::DriveState>,
+    pub drive_open: RwSignal<bool>,
+    /// A Save is uploading to Drive.
+    pub syncing: RwSignal<bool>,
     /// OCR result shown in the review pop-up; None when it is closed.
     pub review: RwSignal<Option<crate::ocr::Review>>,
     /// Text in the paste pop-up; None when it is closed.
@@ -98,6 +103,9 @@ impl Store {
             canvas: NodeRef::new(),
             saved: RwSignal::new(None),
             save_seq: StoredValue::new(0),
+            drive: RwSignal::new(drive::DriveState::load()),
+            drive_open: RwSignal::new(false),
+            syncing: RwSignal::new(false),
             review: RwSignal::new(None),
             paste: RwSignal::new(None),
             merge_target: RwSignal::new(None),
@@ -183,9 +191,55 @@ impl Store {
         storage::save(&storage::Saved { active, boards })
     }
 
-    /// Save on demand and flash the result in the toolbar for 2 s.
+    /// Save on demand (also to Google Drive when this board is linked) and flash the result in the toolbar.
     pub fn save_manual(&self) {
         let ok = self.save_now();
+        let linked = self.drive.with_untracked(|d| d.files.contains_key(&self.active.get_untracked()));
+        if !ok || !linked || self.syncing.get_untracked() {
+            return self.flash_saved(ok);
+        }
+        let s = *self;
+        s.syncing.set(true);
+        leptos::task::spawn_local(async move {
+            let res = s.sync_drive().await;
+            s.syncing.set(false);
+            s.flash_saved(res.is_ok());
+            if let Err(e) = res {
+                let _ = window().alert_with_message(&format!("Saved in this browser, but not to Google Drive: {e}"));
+            }
+        });
+    }
+
+    /// Uploads the active board as CSV to its Drive file (creating and linking one if needed).
+    pub async fn sync_drive(self) -> Result<(), String> {
+        let client = self.drive.with_untracked(|d| d.client());
+        if client.is_empty() {
+            return Err("Set up Google Drive first (toolbar → Drive).".into());
+        }
+        let board = self.active.get_untracked();
+        let (name, data) = self.with_board_untracked(|b| (csv_file_name(&b.name), csv::board_to_csv(b))).ok_or("No board is open")?;
+        let file = self.drive.with_untracked(|d| d.files.get(&board).cloned());
+        let id = drive::save(&client, file.as_deref(), &name, &data).await?;
+        self.drive.update(|d| { d.files.insert(board, id); });
+        self.drive.with_untracked(|d| d.save());
+        Ok(())
+    }
+
+    /// Opens a Drive CSV as a new board that saves back to that file.
+    pub async fn open_from_drive(self, file: &str) -> Result<(), String> {
+        let client = self.drive.with_untracked(|d| d.client());
+        let text = drive::open(&client, file).await?;
+        self.import_csv(&text)?;
+        let board = self.active.get_untracked();
+        self.drive.update(|d| {
+            d.files.retain(|_, f| f != file); // one board per file, so two boards never overwrite each other
+            d.files.insert(board, file.to_string());
+        });
+        self.drive.with_untracked(|d| d.save());
+        Ok(())
+    }
+
+    fn flash_saved(&self, ok: bool) {
         self.saved.set(Some(ok));
         let (saved, n) = (self.saved, self.save_seq);
         n.update_value(|v| *v += 1);
@@ -622,13 +676,7 @@ impl Store {
     }
 
     pub fn export_csv(&self) {
-        let Some((name, data)) = self.with_board_untracked(|b| (b.name.clone(), csv::board_to_csv(b))) else { return };
-        let safe: String = name
-            .chars()
-            .map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | ' ') { c } else { '_' })
-            .collect();
-        let safe = safe.trim();
-        let file = format!("{}.csv", if safe.is_empty() { "board" } else { safe });
+        let Some((file, data)) = self.with_board_untracked(|b| (csv_file_name(&b.name), csv::board_to_csv(b))) else { return };
         download::download_text(&file, "text/csv;charset=utf-8", &data);
     }
 
@@ -649,6 +697,12 @@ impl Store {
         self.fit_view();
         Ok(())
     }
+}
+
+fn csv_file_name(board: &str) -> String {
+    let safe: String = board.chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | ' ') { c } else { '_' }).collect();
+    let safe = safe.trim();
+    format!("{}.csv", if safe.is_empty() { "board" } else { safe })
 }
 
 #[cfg(test)]
