@@ -181,6 +181,31 @@ pub fn Chat() -> impl IntoView {
 #[component]
 fn ChatSettings(state: RwSignal<ChatState>, on_done: Callback<()>) -> impl IntoView {
     let provider = move || state.with(|s| s.settings.provider);
+    // Result of the last key test; cleared whenever provider, key or model changes.
+    let test = RwSignal::new(None::<Result<String, String>>);
+    let testing = RwSignal::new(false);
+    let settings = Memo::new(move |_| state.with(|s| s.settings.clone()));
+    Effect::new(move |_| {
+        settings.track();
+        test.set(None);
+    });
+    let run_test = move || {
+        let s = settings.get_untracked();
+        if s.key().is_empty() || testing.get_untracked() {
+            return;
+        }
+        let ping = [Msg { role: Role::User, text: "ping".into(), summary: None, undoable: false }];
+        let (url, headers, body) = ai::build_request(&s, r#"Connection test. Answer with the JSON {"reply":"ok","ops":[]}."#, &ping);
+        testing.set(true);
+        leptos::task::spawn_local(async move {
+            let res = ai::send(&url, &headers, &body).await.and_then(|b| ai::parse_reply(&b));
+            testing.set(false);
+            // Ignore a result for settings that changed while the test ran.
+            if settings.get_untracked() == s {
+                test.set(Some(res.map(|_| format!("Key works with {}", s.model()))));
+            }
+        });
+    };
     view! {
         <div class="chat-settings">
             <div class="panel-label">"Provider"</div>
@@ -200,7 +225,17 @@ fn ChatSettings(state: RwSignal<ChatState>, on_done: Callback<()>) -> impl IntoV
                 "Your key is saved only in this browser and sent only to " {move || provider().label()} ". "
                 <a href=move || provider().key_url() target="_blank" rel="noopener noreferrer">"Get a key"</a>
             </div>
-            <button class="btn" disabled=move || state.with(|s| s.settings.key().is_empty()) on:click=move |_| on_done.run(())>"Done"</button>
+            {move || test.get().map(|r| match r {
+                Ok(m) => view! { <div class="key-test ok" role="status">"✓ "{m}</div> }.into_any(),
+                Err(e) => view! { <div class="key-test fail" role="alert">"✕ "{e}</div> }.into_any(),
+            })}
+            <div class="chat-settings-actions">
+                <button class="btn" disabled=move || testing.get() || settings.with(|s| s.key().is_empty())
+                    title="Send a tiny request to check the key, model and connection" on:click=move |_| run_test()>
+                    {move || if testing.get() { "Testing…" } else { "Test key" }}
+                </button>
+                <button class="btn primary" disabled=move || settings.with(|s| s.key().is_empty()) on:click=move |_| on_done.run(())>"Done"</button>
+            </div>
         </div>
     }
 }

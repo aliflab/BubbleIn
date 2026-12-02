@@ -279,6 +279,11 @@ button { font: inherit; color: inherit; }
 .chat-settings { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); background: #fafbfd; }
 .chat-note { font-size: 12px; line-height: 1.45; }
 .chat-note a { color: var(--accent); }
+.chat-settings-actions { display: flex; gap: 8px; }
+.chat-settings-actions .btn { flex: 1; justify-content: center; }
+.key-test { font-size: 12px; line-height: 1.45; padding: 7px 10px; border-radius: 9px; overflow-wrap: anywhere; }
+.key-test.ok { background: #e7f8ee; color: #146c3b; }
+.key-test.fail { background: #fdecec; color: #9b1c1c; }
 .chat-list { flex: 1; min-height: 0; overflow: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 10px; }
 .msg { max-width: 88%; padding: 9px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.45; }
 .msg-text { white-space: pre-wrap; overflow-wrap: anywhere; }
