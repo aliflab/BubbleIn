@@ -17,9 +17,16 @@ pub fn Toolbar() -> impl IntoView {
             <button class=move || if store.select_mode.get() { "tb icon on" } else { "tb icon" }
                 title="Select tool (V): drag a box or click bubbles to select several, then group them"
                 aria-pressed=move || store.select_mode.get().to_string()
-                on:click=move |_| store.select_mode.update(|v| *v = !*v)>
+                on:click=move |_| store.select_mode.set(true)>
                 {icon("pointer")}
             </button>
+            <button class=move || if store.select_mode.get() { "tb icon" } else { "tb icon on" }
+                title="Hand tool (H): drag the canvas to move around"
+                aria-pressed=move || (!store.select_mode.get()).to_string()
+                on:click=move |_| store.select_mode.set(false)>
+                {icon("hand")}
+            </button>
+            <div class="sep"></div>
             <button class="tb primary" title="Add central node (C)" on:click=move |_| store.add_central(None)>
                 {icon("central")}<span class="lbl">"Central"</span>
             </button>

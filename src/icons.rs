@@ -15,6 +15,7 @@ pub fn icon(name: &str) -> impl IntoView {
         "upload" => "<path d='M12 15V3M7 8l5-5 5 5M5 21h14'/>",
         "save" => "<path d='M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'/><path d='M7 3v5h8V3M7 21v-7h10v7'/>",
         "image" => "<rect x='3' y='3' width='18' height='18' rx='2'/><circle cx='8.5' cy='8.5' r='1.5'/><path d='M21 15l-5-5L5 21'/>",
+        "hand" => "<path d='M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8'/><path d='M18 8a2 2 0 0 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.4l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15'/>",
         "pointer" => "<path d='M5 3l6 17 2.5-7 7-2.5Z'/>",
         "undo" => "<path d='M9 14L4 9l5-5'/><path d='M4 9h10.5a5.5 5.5 0 0 1 0 11H11'/>",
         "menu" => "<path d='M4 6h16M4 12h16M4 18h16'/>",

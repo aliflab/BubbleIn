@@ -296,7 +296,8 @@ pub fn Canvas() -> impl IntoView {
                 store.connect_from.set(store.selected.get_untracked().first().cloned().filter(|_| store.connect_mode.get_untracked()));
                 true
             }
-            "v" | "V" if !m => { store.select_mode.update(|v| *v = !*v); true }
+            "v" | "V" if !m => { store.select_mode.set(true); true }
+            "h" | "H" if !m => { store.select_mode.set(false); true }
             "g" | "G" if m => { store.group_selected(!ev.shift_key()); true }
             "+" | "=" if !m => { store.zoom_by(1.2); true }
             "-" if !m => { store.zoom_by(1.0 / 1.2); true }
@@ -359,7 +360,7 @@ pub fn Canvas() -> impl IntoView {
             </div>
         </Show>
         <div class="hints">
-            "Double-click: new central · Tab: add connected · drag "<span class="dot"></span>" to connect · drop a bubble on another: merge · Shift-drag or V: select · Ctrl+G: group · Scroll: zoom"
+            "Double-click: new central · Tab: add connected · drag "<span class="dot"></span>" to connect · drop a bubble on another: merge · V: select · H: pan · Ctrl+G: group · Scroll: zoom"
         </div>
     }
 }
