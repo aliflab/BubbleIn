@@ -383,17 +383,20 @@ fn Groups() -> impl IntoView {
                         None => boxes.push((g.clone(), r)),
                     }
                 }
-                boxes
+                boxes.into_iter().map(|(g, r)| (b.group_colors.get(&g).cloned(), r)).collect::<Vec<_>>()
             })
             .unwrap_or_default()
     });
     move || {
-        boxes.get().into_iter().map(|(_, [x0, y0, x1, y1])| {
+        boxes.get().into_iter().map(|(color, [x0, y0, x1, y1])| {
             const PAD: f64 = 10.0;
             // An ellipse √2 times the box's half-size still contains every corner of the box.
             let (rx, ry) = ((x1 - x0) / 2.0 * std::f64::consts::SQRT_2 + PAD, (y1 - y0) / 2.0 * std::f64::consts::SQRT_2 + PAD);
             let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
-            let s = format!("left:{}px;top:{}px;width:{}px;height:{}px", cx - rx, cy - ry, 2.0 * rx, 2.0 * ry);
+            let mut s = format!("left:{}px;top:{}px;width:{}px;height:{}px", cx - rx, cy - ry, 2.0 * rx, 2.0 * ry);
+            if let Some(c) = color {
+                s += &format!(";background:{c}38;border-color:{c}"); // 38 = ~22% alpha
+            }
             view! { <div class="group-box" style=s></div> }
         }).collect_view()
     }
@@ -444,7 +447,20 @@ fn Bubble(id: String, on_down: NodeCb, on_handle: NodeCb) -> impl IntoView {
             c
         }
     };
-    let style = move || node.with(|n| n.as_ref().map(|n| format!("left:{}px;top:{}px", n.x, n.y)).unwrap_or_default());
+    let style = move || {
+        node.with(|n| {
+            let Some(n) = n else { return String::new() };
+            let mut s = format!("left:{}px;top:{}px", n.x, n.y);
+            if let Some(c) = &n.color {
+                s += &format!(";background:{c}");
+            }
+            // Unset text color on a custom fill: pick black/white so it stays readable.
+            if let Some(t) = n.text_color.as_deref().or_else(|| n.color.as_deref().and_then(crate::model::contrast_text)) {
+                s += &format!(";color:{t}");
+            }
+            s
+        })
+    };
     let text = move || content.with(|c| c.as_ref().map(|c| c.0.clone()).unwrap_or_default());
 
     let (id_down, id_handle, id_edit, id_editor) = (id.clone(), id.clone(), id.clone(), id.clone());

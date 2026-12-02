@@ -1,5 +1,5 @@
 use crate::icons::icon;
-use crate::model::Kind;
+use crate::model::{Kind, Node};
 use crate::store::Store;
 use leptos::prelude::*;
 
@@ -16,16 +16,22 @@ pub fn Panel() -> impl IntoView {
             0 => ().into_any(),
             1 => view! { <NodePanel id=sel[0].clone() /> }.into_any(),
             n => {
-                // (one group holding exactly the selection, any selected bubble grouped)
+                // (group id if one group holds exactly the selection, any selected bubble grouped)
+                let ids = sel.clone();
                 let info = Memo::new(move |_| store
                     .with_board(|b| {
                         let groups: Vec<_> = b.nodes.iter().filter(|x| sel.contains(&x.id)).map(|x| x.group.clone()).collect();
                         let first = groups.first().cloned().flatten();
                         let whole = first.is_some() && groups.iter().all(|g| *g == first) && b.nodes.iter().filter(|x| x.group == first).count() == sel.len();
-                        (whole, groups.iter().any(Option::is_some))
+                        (first.filter(|_| whole), groups.iter().any(Option::is_some))
                     })
                     .unwrap_or_default());
-                let one_group = move || info.get().0;
+                let one_group = move || info.with(|i| i.0.is_some());
+                let group_color = Signal::derive(move || {
+                    let g = info.with(|i| i.0.clone())?;
+                    store.with_board(|b| b.group_colors.get(&g).cloned()).flatten()
+                });
+                let set_group_color = Callback::new(move |c: Option<String>| if let Some(g) = info.with_untracked(|i| i.0.clone()) { store.set_group_color(&g, c) });
                 view! {
                     <div class="panel">
                         <div class="panel-title">{move || if one_group() { format!("Group of {n} bubbles") } else { format!("{n} bubbles selected") }}</div>
@@ -34,6 +40,10 @@ pub fn Panel() -> impl IntoView {
                             <button on:click=move |_| store.set_kind_selected(Kind::Central)>"All central"</button>
                             <button on:click=move |_| store.set_kind_selected(Kind::Connected)>"All connected"</button>
                         </div>
+                        <Show when=one_group>
+                            <ColorRow label="Group background" current=group_color set=set_group_color />
+                        </Show>
+                        <NodeColors ids=ids />
                         <div class="panel-actions">
                             <Show when=move || !one_group()>
                                 <button class="btn" title="Ctrl+G" on:click=move |_| store.group_selected(true)>{icon("central")}"Group"</button>
@@ -48,6 +58,46 @@ pub fn Panel() -> impl IntoView {
                 .into_any()
             }
         }
+    }
+}
+
+const SWATCHES: [&str; 10] = [
+    "#ffffff", "#fef3c7", "#dcfce7", "#e0f2fe", "#ede9fe", "#fee2e2", "#f59e0b", "#10b981", "#5b5bf0", "#1d2130",
+];
+
+/// Bubble fill + text color rows for `ids`; shows the first bubble's colors as current.
+#[component]
+fn NodeColors(ids: Vec<String>) -> impl IntoView {
+    let store = expect_context::<Store>();
+    let ids = StoredValue::new(ids);
+    let first = move |f: fn(&Node) -> Option<String>| {
+        Signal::derive(move || store.with_board(|b| ids.with_value(|ids| b.node(ids.first()?).and_then(f))).flatten())
+    };
+    let set = move |f: fn(&mut Node, Option<String>)| {
+        Callback::new(move |c: Option<String>| ids.with_value(|ids| store.paint(ids, |n| f(n, c.clone()))))
+    };
+    view! {
+        <ColorRow label="Bubble color" current=first(|n| n.color.clone()) set=set(|n, c| n.color = c) />
+        <ColorRow label="Text color" current=first(|n| n.text_color.clone()) set=set(|n, c| n.text_color = c) />
+    }
+}
+
+/// A label, preset swatches, a "default" chip (None) and a custom color picker.
+#[component]
+fn ColorRow(label: &'static str, current: Signal<Option<String>>, set: Callback<Option<String>>) -> impl IntoView {
+    view! {
+        <div class="panel-label">{label}</div>
+        <div class="swatches" role="group" aria-label=label>
+            <button class=move || if current.with(Option::is_none) { "swatch none on" } else { "swatch none" }
+                title="Default" aria-label="Default" on:click=move |_| set.run(None)></button>
+            {SWATCHES.iter().map(|&c| view! {
+                <button class=move || if current.with(|v| v.as_deref() == Some(c)) { "swatch on" } else { "swatch" }
+                    style=format!("background:{c}") title=c aria-label=c on:click=move |_| set.run(Some(c.to_string()))></button>
+            }).collect_view()}
+            <input type="color" class="swatch custom" title="Custom color" aria-label=format!("Custom {}", label.to_lowercase())
+                prop:value=move || current.get().unwrap_or_else(|| "#ffffff".into())
+                on:input=move |e| set.run(Some(event_target_value(&e))) />
+        </div>
     }
 }
 
@@ -89,6 +139,7 @@ fn NodePanel(id: String) -> impl IntoView {
                 <button class=move || if kind() == Kind::Central { "on" } else { "" } on:click=move |_| store.set_kind(&id_c, Kind::Central)>"Central"</button>
                 <button class=move || if kind() == Kind::Connected { "on" } else { "" } on:click=move |_| store.set_kind(&id_k, Kind::Connected)>"Connected"</button>
             </div>
+            <NodeColors ids=vec![id.clone()] />
             <Show when=move || !neighbors.with(Vec::is_empty)>
                 <div class="panel-label">"Connected to"</div>
                 <div class="chips">

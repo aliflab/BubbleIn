@@ -31,6 +31,11 @@ pub struct Node {
     /// Bubbles sharing a group id are selected and moved together.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    /// Fill and text colors (#rrggbb); None = the default look for its kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_color: Option<String>,
 }
 
 /// Undirected relationship between two nodes.
@@ -66,6 +71,17 @@ pub struct Board {
     pub edges: Vec<Edge>,
     #[serde(default)]
     pub viewport: Viewport,
+    /// Background color (#rrggbb) of each group that has one, by group id.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub group_colors: HashMap<String, String>,
+}
+
+/// Black or white, whichever reads better on `bg` (#rrggbb); None if `bg` isn't that format.
+pub fn contrast_text(bg: &str) -> Option<&'static str> {
+    let h = bg.strip_prefix('#').filter(|h| h.len() == 6)?;
+    let c = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok().map(f64::from);
+    let lum = 0.299 * c(0)? + 0.587 * c(2)? + 0.114 * c(4)?;
+    Some(if lum > 150.0 { "#1d2130" } else { "#ffffff" })
 }
 
 pub fn new_id(prefix: &str) -> String {
@@ -90,6 +106,7 @@ impl Board {
             nodes: vec![],
             edges: vec![],
             viewport: Viewport::default(),
+            group_colors: HashMap::new(),
         }
     }
 
@@ -103,7 +120,7 @@ impl Board {
 
     pub fn add_node(&mut self, text: &str, kind: Kind, x: f64, y: f64) -> String {
         let id = new_id("n_");
-        self.nodes.push(Node { id: id.clone(), text: text.to_string(), kind, x, y, image: None, group: None });
+        self.nodes.push(Node { id: id.clone(), text: text.to_string(), kind, x, y, image: None, group: None, color: None, text_color: None });
         id
     }
 
@@ -122,6 +139,8 @@ impl Board {
         for n in self.nodes.iter_mut().filter(|n| ids.contains(&n.id)) {
             n.group = group.clone();
         }
+        let used: HashSet<&str> = self.nodes.iter().filter_map(|n| n.group.as_deref()).collect();
+        self.group_colors.retain(|g, _| used.contains(g.as_str()));
     }
 
     /// Returns the new edge id, or None for self-links, unknown nodes or an existing link.
@@ -257,6 +276,7 @@ impl Board {
                 })
                 .collect(),
             viewport: self.viewport,
+            group_colors: self.group_colors.clone(),
         }
     }
 }
@@ -316,6 +336,24 @@ mod tests {
         assert_eq!(b.nodes.len(), 2);
         assert_eq!(b.edges.len(), 1);
         assert_eq!(b.neighbors(&a).collect::<Vec<_>>(), vec![y.as_str()]);
+    }
+
+    #[test]
+    fn contrast_text_picks_readable_ink() {
+        assert_eq!(contrast_text("#ffffff"), Some("#1d2130"));
+        assert_eq!(contrast_text("#1d2130"), Some("#ffffff"));
+        assert_eq!(contrast_text("#facc15"), Some("#1d2130"));
+        assert_eq!(contrast_text("red"), None);
+    }
+
+    #[test]
+    fn ungroup_drops_group_color() {
+        let mut b = Board::new("t");
+        let ids = vec![b.add_node("a", Kind::Connected, 0.0, 0.0), b.add_node("b", Kind::Connected, 0.0, 0.0)];
+        b.set_group(&ids, Some("g".into()));
+        b.group_colors.insert("g".into(), "#ff0000".into());
+        b.set_group(&ids, None);
+        assert!(b.group_colors.is_empty());
     }
 
     #[test]

@@ -43,7 +43,7 @@ const HISTORY_MAX: usize = 50;
 /// Same content, ignoring viewports (switching boards writes those, which isn't an edit).
 fn same_content(a: &[Board], b: &[Board]) -> bool {
     a.len() == b.len()
-        && a.iter().zip(b).all(|(x, y)| x.id == y.id && x.name == y.name && x.nodes == y.nodes && x.edges == y.edges)
+        && a.iter().zip(b).all(|(x, y)| x.id == y.id && x.name == y.name && x.nodes == y.nodes && x.edges == y.edges && x.group_colors == y.group_colors)
 }
 
 impl Store {
@@ -561,6 +561,18 @@ impl Store {
             return;
         }
         self.update_board(|b| b.set_group(&sel, on.then(|| new_id("g_"))));
+    }
+
+    /// Applies `f` to each bubble in `ids` (used for colors).
+    pub fn paint(&self, ids: &[String], f: impl Fn(&mut Node)) {
+        self.update_board(|b| b.nodes.iter_mut().filter(|n| ids.contains(&n.id)).for_each(&f));
+    }
+
+    pub fn set_group_color(&self, group: &str, color: Option<String>) {
+        self.update_board(|b| match color {
+            Some(c) => { b.group_colors.insert(group.to_string(), c); }
+            None => { b.group_colors.remove(group); }
+        });
     }
 
     pub fn set_kind_selected(&self, kind: Kind) {
