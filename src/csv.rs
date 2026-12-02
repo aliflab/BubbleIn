@@ -3,11 +3,18 @@ use crate::model::{hex_color, new_id, safe_url, Board, Kind};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-const HEADER: [&str; 15] = [
+const HEADER: [&str; 16] = [
     "Board", "Node ID", "Node Text", "Node Type",
     "Connected Node ID", "Connected Node Text", "Relationship", "Edge ID", "X", "Y", "Link",
-    "Group", "Color", "Text Color", "Group Color",
+    "Group", "Color", "Text Color", "Group Color", "Image",
 ];
+
+/// Only base64 picture data URLs may become an <img src> on import.
+fn image_url(s: &str) -> Option<String> {
+    let s = s.trim();
+    let data = ["jpeg", "png", "webp", "gif"].iter().find_map(|t| s.strip_prefix(&format!("data:image/{t};base64,")))?;
+    (!data.is_empty() && data.bytes().all(|c| c.is_ascii_alphanumeric() || b"+/=".contains(&c))).then(|| s.to_string())
+}
 
 fn field(s: &str) -> Cow<'_, str> {
     if s.contains([',', '"', '\r', '\n']) {
@@ -37,6 +44,8 @@ pub fn board_to_csv(b: &Board) -> String {
             .map(str::to_string);
         let style: Vec<&str> = style.iter().map(String::as_str).collect();
         let mut linked = false;
+        // The picture goes on the bubble's first row only (import reads that row), to keep the file small.
+        let mut image = n.image.as_deref().unwrap_or("");
         for e in b.edges.iter().filter(|e| e.a == n.id || e.b == n.id) {
             linked = true;
             let other_id = if e.a == n.id { &e.b } else { &e.a };
@@ -49,10 +58,10 @@ pub fn board_to_csv(b: &Board) -> String {
             push_row(&mut out, &[&[b.name.as_str(),
                 &n.id, &n.text, n.kind.label(), other_id,
                 other.map_or("", |o| o.text.as_str()), &rel, &e.id, &x, &y,
-            ][..], &style].concat());
+            ][..], &style, &[std::mem::take(&mut image)]].concat());
         }
         if !linked {
-            push_row(&mut out, &[&[b.name.as_str(), &n.id, &n.text, n.kind.label(), "", "", "", "", &x, &y][..], &style].concat());
+            push_row(&mut out, &[&[b.name.as_str(), &n.id, &n.text, n.kind.label(), "", "", "", "", &x, &y][..], &style, &[image]].concat());
         }
     }
     out
@@ -136,6 +145,7 @@ pub fn csv_to_board(s: &str) -> Result<Board, String> {
         n.color = hex_color(col(r, 12));
         n.text_color = hex_color(col(r, 13));
         n.group = group;
+        n.image = image_url(col(r, 15));
         if pos.is_none() {
             unplaced.push(id.clone());
         }
@@ -215,7 +225,7 @@ mod tests {
         assert!(rows[1].contains("\"Line1\nLine2\""));
         assert!(rows[2].contains("\"uses, a lot\""));
         assert!(rows[1].contains("Central ↔ Connected"));
-        assert!(rows[5].ends_with("lonely,Connected,,,,,1.5,-2,,,,,"));
+        assert!(rows[5].ends_with("lonely,Connected,,,,,1.5,-2,,,,,,"));
     }
 
     #[test]
@@ -226,6 +236,7 @@ mod tests {
         b.nodes[1].url = Some("https://example.com/a,b".into());
         b.nodes[1].color = Some("#fef3c7".into());
         b.nodes[2].text_color = Some("#ffffff".into());
+        b.nodes[0].image = Some("data:image/jpeg;base64,/9j/4AAQ+x==".into());
         let ids = [b.nodes[1].id.clone(), b.nodes[2].id.clone()];
         b.set_group(&ids, Some("g_old".into()));
         b.group_colors.insert("g_old".into(), "#10b981".into());
@@ -236,7 +247,7 @@ mod tests {
         for (o, n) in b.nodes.iter().zip(&r.nodes) {
             assert_ne!(o.id, n.id);
             assert_eq!((&o.text, o.kind, o.x, o.y, &o.url), (&n.text, n.kind, n.x, n.y, &n.url));
-            assert_eq!((&o.color, &o.text_color, o.group.is_some()), (&n.color, &n.text_color, n.group.is_some()));
+            assert_eq!((&o.color, &o.text_color, o.group.is_some(), &o.image), (&n.color, &n.text_color, n.group.is_some(), &n.image));
         }
         let g = r.nodes[1].group.clone().unwrap();
         assert_ne!(g, "g_old");
@@ -259,7 +270,7 @@ mod tests {
     fn legacy_csv_without_positions_gets_laid_out() {
         let csv = board_to_csv(&sample_board());
         let legacy: String = csv.split("\r\n")
-            .map(|l| { let mut p: Vec<&str> = l.rsplitn(8, ',').collect(); p.reverse(); if p.len() == 8 { p[0].to_string() } else { l.to_string() } })
+            .map(|l| { let mut p: Vec<&str> = l.rsplitn(9, ',').collect(); p.reverse(); if p.len() == 9 { p[0].to_string() } else { l.to_string() } })
             .collect::<Vec<_>>().join("\r\n");
         assert!(!legacy.contains(",X,Y"));
         let r = csv_to_board(&legacy).unwrap();
@@ -280,6 +291,9 @@ mod tests {
         b.add_node("a", Kind::Central, 0.0, 0.0);
         b.nodes[0].url = Some("https://ok.io".into());
         b.nodes[0].color = Some("#ffffff".into());
+        assert_eq!(image_url(r#"data:image/png;base64,x" onerror="alert(1)"#), None);
+        assert_eq!(image_url("data:text/html;base64,PGI+"), None);
+        assert!(image_url(" data:image/png;base64,iVBOR= ").is_some());
         let csv = board_to_csv(&b).replace("https://ok.io", "javascript:alert(1)").replace("#ffffff", "red;position:fixed");
         let n = &csv_to_board(&csv).unwrap().nodes[0];
         assert_eq!((&n.url, &n.color), (&None, &None));
