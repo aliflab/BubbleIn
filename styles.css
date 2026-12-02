@@ -58,7 +58,9 @@ button { font: inherit; color: inherit; }
 .icon-btn.danger:hover { color: var(--danger); background: #fdecec; }
 
 .workspace { position: relative; flex: 1; min-width: 0; overflow: hidden; }
-.topleft { position: absolute; top: 16px; left: 16px; display: flex; align-items: center; gap: 10px; z-index: 11; pointer-events: none; }
+/* Title and toolbar share one row so they can never overlap; the toolbar centers in the space left over. */
+.topbar { position: absolute; top: 16px; left: 16px; right: 16px; display: flex; align-items: center; gap: 12px; z-index: 11; pointer-events: none; }
+.topleft { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 auto; }
 .sidebar-toggle {
   pointer-events: auto; width: 38px; height: 38px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line);
   box-shadow: var(--shadow); cursor: pointer; display: flex; align-items: center; justify-content: center; color: #464b5e;
@@ -144,7 +146,7 @@ button { font: inherit; color: inherit; }
 
 /* ---------- floating UI ---------- */
 .toolbar {
-  position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 10;
+  margin: 0 auto; min-width: 0; max-width: 100%; overflow-x: auto; pointer-events: auto;
   display: flex; align-items: center; gap: 3px; padding: 6px; white-space: nowrap;
   background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(8px);
   border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
@@ -163,7 +165,7 @@ button { font: inherit; color: inherit; }
 .zoom { font-size: 12px; color: var(--muted); min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
 
 .banner {
-  position: absolute; top: 70px; left: 50%; transform: translateX(-50%); z-index: 10; pointer-events: none;
+  position: absolute; top: 76px; left: 50%; transform: translateX(-50%); z-index: 10; pointer-events: none;
   background: #1d2130; color: #fff; padding: 7px 14px; border-radius: 999px; font-size: 12.5px; box-shadow: var(--shadow);
 }
 .empty {
@@ -175,9 +177,9 @@ button { font: inherit; color: inherit; }
 .hints .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--accent); background: #fff; vertical-align: -1px; }
 
 .panel {
-  position: absolute; top: 16px; right: 16px; width: 272px; z-index: 10; padding: 14px;
+  position: absolute; top: 76px; right: 16px; width: 272px; z-index: 10; padding: 14px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); font-size: 13px;
-  display: flex; flex-direction: column; gap: 10px; max-height: calc(100% - 32px); overflow: auto;
+  display: flex; flex-direction: column; gap: 10px; max-height: calc(100% - 92px); overflow: auto;
 }
 .panel-head { display: flex; align-items: center; justify-content: space-between; }
 .panel-title { font-weight: 650; font-size: 14px; }
@@ -245,7 +247,8 @@ button { font: inherit; color: inherit; }
 /* ---------- small screens ---------- */
 @media (max-width: 768px) {
   .sidebar { position: absolute; top: 0; bottom: 0; left: 0; box-shadow: var(--shadow); }
-  .toolbar { top: auto; bottom: 14px; max-width: calc(100% - 24px); overflow-x: auto; }
+  .topbar { bottom: 14px; align-items: flex-start; }
+  .toolbar { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); margin: 0; }
   .tb .lbl, .hints, .board-title { display: none; }
   .panel { top: auto; left: 12px; right: 12px; bottom: 72px; width: auto; max-height: 45%; }
   .banner { top: 64px; }

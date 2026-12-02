@@ -31,6 +31,7 @@ pub fn App() -> impl IntoView {
             <Sidebar open />
             <main class="workspace">
                 <Canvas />
+                <div class="topbar">
                 <div class="topleft">
                     <button class="sidebar-toggle" title="Toggle boards" on:click=move |_| open.update(|o| *o = !*o)>
                         {icon("menu")}
@@ -38,6 +39,7 @@ pub fn App() -> impl IntoView {
                     <div class="board-title">{title}</div>
                 </div>
                 <Toolbar />
+                </div>
                 <Panel />
                 <OcrReview />
             </main>
