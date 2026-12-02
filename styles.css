@@ -104,6 +104,16 @@ button { font: inherit; color: inherit; }
 .bubble.selected.connected { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(91, 91, 240, 0.16), 0 4px 14px rgba(20, 24, 40, 0.08); }
 .bubble.selected.central { box-shadow: 0 0 0 5px rgba(139, 92, 246, 0.25), 0 10px 28px rgba(91, 91, 240, 0.35); }
 .bubble.editing { cursor: text; }
+.bubble-link {
+  position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent); color: #fff; box-shadow: 0 1px 3px rgba(20, 24, 40, 0.2);
+}
+.bubble-link svg { width: 12px; height: 12px; }
+.link-row { display: flex; gap: 4px; align-items: center; }
+.link-row .panel-input { flex: 1; min-width: 0; }
+.link-row .panel-input[aria-invalid="true"] { border-color: #dc2626; }
+.link-bad { font-size: 12px; color: #9b1c1c; }
 .bubble.dim { opacity: 0.38; }
 .bubble.link-src { box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.35) !important; }
 .bubble.merge-target { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.45) !important; outline: 2px dashed #f59e0b; outline-offset: 4px; }

@@ -183,7 +183,10 @@ pub fn Canvas() -> impl IntoView {
                 if !additive {
                     store.selected.set(store.with_groups(&[hit.clone()]));
                     if is_double(&hit) {
-                        store.editing.set(Some(hit));
+                        match store.with_board_untracked(|b| b.node(&hit).and_then(|n| n.url.clone())).flatten() {
+                            Some(url) => open_url(&url),
+                            None => store.editing.set(Some(hit)),
+                        }
                     }
                 }
             }
@@ -412,6 +415,7 @@ fn Bubble(id: String, on_down: NodeCb, on_handle: NodeCb) -> impl IntoView {
     };
     let content = Memo::new(move |_| node.with(|n| n.as_ref().map(|n| (n.text.clone(), n.kind))));
     let image = Memo::new(move |_| node.with(|n| n.as_ref().and_then(|n| n.image.clone())));
+    let url = Memo::new(move |_| node.with(|n| n.as_ref().and_then(|n| n.url.clone())));
     let is_edit = {
         let id = id.clone();
         Memo::new(move |_| store.editing.with(|e| e.as_deref() == Some(id.as_str())))
@@ -477,6 +481,9 @@ fn Bubble(id: String, on_down: NodeCb, on_handle: NodeCb) -> impl IntoView {
                         store.sizes.update_value(|m| { m.insert(id_img.clone(), size); });
                     } />
             }})}
+            {move || url.get().map(|u| view! {
+                <span class="bubble-link" title=format!("{u}\nDouble-click to open")>{icon("link")}</span>
+            })}
             <Show
                 when=move || is_edit.get()
                 fallback=move || view! { <div class="text">{text}</div> }
@@ -667,5 +674,12 @@ fn EdgeView(id: String) -> impl IntoView {
                 </g>
             </Show>
         </g>
+    }
+}
+
+/// Opens a bubble's link in a new tab; `noopener` keeps the page from reaching back into BubbleIn.
+pub fn open_url(url: &str) {
+    if let Some(w) = web_sys::window() {
+        let _ = w.open_with_url_and_target_and_features(url, "_blank", "noopener,noreferrer");
     }
 }

@@ -36,6 +36,9 @@ pub struct Node {
     pub color: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text_color: Option<String>,
+    /// Hyperlink opened on double-click (always http(s) or mailto, see `safe_url`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 /// Undirected relationship between two nodes.
@@ -84,6 +87,19 @@ pub fn contrast_text(bg: &str) -> Option<&'static str> {
     Some(if lum > 150.0 { "#1d2130" } else { "#ffffff" })
 }
 
+/// Normalizes a typed link: bare domains get https://; anything but http(s)/mailto (e.g. javascript:) is refused.
+pub fn safe_url(s: &str) -> Option<String> {
+    let s = s.trim();
+    let scheme = s.split_once(':').map(|(a, _)| a.to_ascii_lowercase());
+    match scheme.as_deref() {
+        _ if s.is_empty() || s.chars().any(char::is_whitespace) => None,
+        Some("http" | "https" | "mailto") => Some(s.to_string()),
+        // "example.com:8080/x" has a colon but no scheme
+        Some(a) if !a.contains('.') => None,
+        _ => Some(format!("https://{s}")),
+    }
+}
+
 pub fn new_id(prefix: &str) -> String {
     #[cfg(target_arch = "wasm32")]
     {
@@ -120,7 +136,7 @@ impl Board {
 
     pub fn add_node(&mut self, text: &str, kind: Kind, x: f64, y: f64) -> String {
         let id = new_id("n_");
-        self.nodes.push(Node { id: id.clone(), text: text.to_string(), kind, x, y, image: None, group: None, color: None, text_color: None });
+        self.nodes.push(Node { id: id.clone(), text: text.to_string(), kind, x, y, image: None, group: None, color: None, text_color: None, url: None });
         id
     }
 
@@ -565,6 +581,18 @@ mod tests {
         assert_eq!(b.name, "Cloud");
         assert!(s.to_string().starts_with("2 bubbles added"), "{s}");
         assert!(s.changed() && !OpSummary { skipped: 3, ..Default::default() }.changed());
+    }
+
+    #[test]
+    fn safe_url_allows_only_web_links() {
+        assert_eq!(safe_url(" example.com/a "), Some("https://example.com/a".into()));
+        assert_eq!(safe_url("HTTPS://x.io"), Some("HTTPS://x.io".into()));
+        assert_eq!(safe_url("mailto:a@b.c"), Some("mailto:a@b.c".into()));
+        assert_eq!(safe_url("example.com:8080/x"), Some("https://example.com:8080/x".into()));
+        assert_eq!(safe_url("javascript:alert(1)"), None);
+        assert_eq!(safe_url("data:text/html,x"), None);
+        assert_eq!(safe_url("two words"), None);
+        assert_eq!(safe_url(""), None);
     }
 
     #[test]

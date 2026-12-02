@@ -1,5 +1,6 @@
 use crate::icons::icon;
-use crate::model::{Kind, Node};
+use crate::components::canvas::open_url;
+use crate::model::{safe_url, Kind, Node};
 use crate::store::Store;
 use leptos::prelude::*;
 
@@ -121,6 +122,16 @@ fn NodePanel(id: String) -> impl IntoView {
     let kind = move || node.with(|n| n.as_ref().map_or(Kind::Connected, |n| n.kind));
     let text = move || node.with(|n| n.as_ref().map(|n| n.text.clone()).unwrap_or_default());
     let (id_in, id_blur, id_c, id_k, id_add, id_del, id_split) = (id.clone(), id.clone(), id.clone(), id.clone(), id.clone(), id.clone(), id.clone());
+    let url = move || node.with(|n| n.as_ref().and_then(|n| n.url.clone()));
+    let bad_url = RwSignal::new(false);
+    let id_url = StoredValue::new(id.clone());
+    let set_url = move |v: String| {
+        let u = safe_url(&v);
+        bad_url.set(u.is_none() && !v.trim().is_empty());
+        if !bad_url.get_untracked() {
+            store.paint(&[id_url.get_value()], |n| n.url = u.clone());
+        }
+    };
 
     view! {
         <div class="panel">
@@ -139,6 +150,19 @@ fn NodePanel(id: String) -> impl IntoView {
                 <button class=move || if kind() == Kind::Central { "on" } else { "" } on:click=move |_| store.set_kind(&id_c, Kind::Central)>"Central"</button>
                 <button class=move || if kind() == Kind::Connected { "on" } else { "" } on:click=move |_| store.set_kind(&id_k, Kind::Connected)>"Connected"</button>
             </div>
+            <div class="panel-label">"Link"</div>
+            <div class="link-row">
+                <input class="panel-input" type="url" spellcheck="false" placeholder="https://… (double-click bubble to open)"
+                    aria-label="Link" aria-invalid=move || bad_url.get().to_string()
+                    prop:value=move || url().unwrap_or_default()
+                    on:change=move |e| set_url(event_target_value(&e)) />
+                <Show when=move || url().is_some()>
+                    <button class="icon-btn" title="Open link" aria-label="Open link" on:click=move |_| if let Some(u) = url() { open_url(&u) }>{icon("link")}</button>
+                </Show>
+            </div>
+            <Show when=move || bad_url.get()>
+                <div class="muted link-bad" role="alert">"Use a web address (https://…) or mailto: link."</div>
+            </Show>
             <NodeColors ids=vec![id.clone()] />
             <Show when=move || !neighbors.with(Vec::is_empty)>
                 <div class="panel-label">"Connected to"</div>
