@@ -17,6 +17,8 @@ pub struct Store {
     pub editing: RwSignal<Option<String>>,
     pub connect_mode: RwSignal<bool>,
     pub connect_from: RwSignal<Option<String>>,
+    /// Select tool: dragging empty canvas draws a selection box, clicks add/remove bubbles.
+    pub select_mode: RwSignal<bool>,
     /// Selected nodes plus their direct neighbors, None when nothing is selected.
     pub focus: Memo<Option<HashSet<String>>>,
     /// Measured bubble sizes (not persisted).
@@ -88,6 +90,7 @@ impl Store {
             editing: RwSignal::new(None),
             connect_mode: RwSignal::new(false),
             connect_from: RwSignal::new(None),
+            select_mode: RwSignal::new(false),
             focus,
             sizes: StoredValue::new(HashMap::new()),
             canvas: NodeRef::new(),
@@ -258,7 +261,7 @@ impl Store {
 
     // ---- geometry ----
 
-    fn rects(&self, b: &Board) -> Vec<layout::Rect> {
+    pub fn rects(&self, b: &Board) -> Vec<layout::Rect> {
         self.sizes.with_value(|m| {
             b.nodes
                 .iter()
@@ -544,6 +547,25 @@ impl Store {
         self.editing.set(None);
         self.sel_edge.set(None);
         self.selected.set(ids);
+    }
+
+    /// `ids` grown to whole groups.
+    pub fn with_groups(&self, ids: &[String]) -> Vec<String> {
+        self.with_board_untracked(|b| b.with_groups(ids)).unwrap_or_default()
+    }
+
+    /// Groups the selection (2+ bubbles), or with `false` ungroups it.
+    pub fn group_selected(&self, on: bool) {
+        let sel = self.selected.get_untracked();
+        if on && sel.len() < 2 {
+            return;
+        }
+        self.update_board(|b| b.set_group(&sel, on.then(|| new_id("g_"))));
+    }
+
+    pub fn set_kind_selected(&self, kind: Kind) {
+        let sel = self.selected.get_untracked();
+        self.update_board(|b| b.nodes.iter_mut().filter(|n| sel.contains(&n.id)).for_each(|n| n.kind = kind));
     }
 
     pub fn delete_selected(&self) {

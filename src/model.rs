@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -28,6 +28,9 @@ pub struct Node {
     /// Small JPEG data URL for image bubbles (kept small: it lives in localStorage).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    /// Bubbles sharing a group id are selected and moved together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }
 
 /// Undirected relationship between two nodes.
@@ -100,8 +103,25 @@ impl Board {
 
     pub fn add_node(&mut self, text: &str, kind: Kind, x: f64, y: f64) -> String {
         let id = new_id("n_");
-        self.nodes.push(Node { id: id.clone(), text: text.to_string(), kind, x, y, image: None });
+        self.nodes.push(Node { id: id.clone(), text: text.to_string(), kind, x, y, image: None, group: None });
         id
+    }
+
+    /// `ids` plus every other member of their groups, in board order (unknown ids dropped).
+    pub fn with_groups(&self, ids: &[String]) -> Vec<String> {
+        let groups: HashSet<&str> = self.nodes.iter().filter(|n| ids.contains(&n.id)).filter_map(|n| n.group.as_deref()).collect();
+        self.nodes
+            .iter()
+            .filter(|n| ids.contains(&n.id) || n.group.as_deref().is_some_and(|g| groups.contains(g)))
+            .map(|n| n.id.clone())
+            .collect()
+    }
+
+    /// Puts `ids` in one new group (Some) or takes them out of any group (None).
+    pub fn set_group(&mut self, ids: &[String], group: Option<String>) {
+        for n in self.nodes.iter_mut().filter(|n| ids.contains(&n.id)) {
+            n.group = group.clone();
+        }
     }
 
     /// Returns the new edge id, or None for self-links, unknown nodes or an existing link.
@@ -152,6 +172,7 @@ impl Board {
             .iter()
             .map(|t| {
                 let new = self.add_node(t, n.kind, n.x, n.y);
+                self.node_mut(&new).unwrap().group = n.group.clone();
                 for (other, label) in &links {
                     if self.connect(other, &new).is_some() {
                         self.edges.last_mut().unwrap().label = label.clone();
@@ -295,6 +316,17 @@ mod tests {
         assert_eq!(b.nodes.len(), 2);
         assert_eq!(b.edges.len(), 1);
         assert_eq!(b.neighbors(&a).collect::<Vec<_>>(), vec![y.as_str()]);
+    }
+
+    #[test]
+    fn groups_expand_selection_and_ungroup() {
+        let mut b = Board::new("t");
+        let [a, c, d] = ["a", "c", "d"].map(|t| b.add_node(t, Kind::Connected, 0.0, 0.0));
+        b.set_group(&[a.clone(), c.clone()], Some("g".into()));
+        assert_eq!(b.with_groups(&[c.clone()]), vec![a.clone(), c.clone()]);
+        assert_eq!(b.with_groups(&[d.clone()]), vec![d.clone()]);
+        b.set_group(&[a.clone()], None);
+        assert_eq!(b.with_groups(&[c.clone()]), vec![c.clone()]);
     }
 
     #[test]

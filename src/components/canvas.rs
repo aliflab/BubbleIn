@@ -10,7 +10,7 @@ enum Drag {
     None,
     Pan { sx: f64, sy: f64, vx: f64, vy: f64, moved: bool },
     Nodes { sx: f64, sy: f64, origin: Vec<(String, f64, f64)>, moved: bool, hit: String, additive: bool },
-    Marquee { sx: f64, sy: f64 },
+    Marquee { sx: f64, sy: f64, additive: bool },
     Link { from: String },
 }
 
@@ -67,15 +67,17 @@ pub fn Canvas() -> impl IntoView {
             }
             return;
         }
-        let additive = ev.shift_key() || ev.ctrl_key() || ev.meta_key();
+        let additive = store.select_mode.get_untracked() || ev.shift_key() || ev.ctrl_key() || ev.meta_key();
+        let group = store.with_groups(&[id.clone()]);
         store.sel_edge.set(None);
         if additive {
-            store.selected.update(|s| match s.iter().position(|x| *x == id) {
-                Some(i) => { s.remove(i); }
-                None => s.push(id.clone()),
+            store.selected.update(|s| if s.contains(&id) {
+                s.retain(|x| !group.contains(x));
+            } else {
+                group.iter().for_each(|g| if !s.contains(g) { s.push(g.clone()) });
             });
         } else if !store.selected.get_untracked().contains(&id) {
-            store.selected.set(vec![id.clone()]);
+            store.selected.set(group);
         }
         let sel = store.selected.get_untracked();
         let origin = store
@@ -105,8 +107,8 @@ pub fn Canvas() -> impl IntoView {
             return;
         }
         let (sx, sy) = rel(&ev);
-        if ev.shift_key() && ev.button() == 0 {
-            drag.set_value(Drag::Marquee { sx, sy });
+        if (ev.shift_key() || store.select_mode.get_untracked()) && ev.button() == 0 {
+            drag.set_value(Drag::Marquee { sx, sy, additive: ev.shift_key() });
             marquee.set(Some((sx, sy, sx, sy)));
         } else {
             let v = store.vp.get_untracked();
@@ -150,7 +152,7 @@ pub fn Canvas() -> impl IntoView {
                     }
                 }
             }
-            Drag::Marquee { sx, sy } => marquee.set(Some((*sx, *sy, x, y))),
+            Drag::Marquee { sx, sy, .. } => marquee.set(Some((*sx, *sy, x, y))),
             Drag::Link { .. } => {
                 let (wx, wy) = store.screen_to_world(x, y);
                 link.update(|l| if let Some(l) = l { l.1 = wx; l.2 = wy; });
@@ -179,13 +181,13 @@ pub fn Canvas() -> impl IntoView {
             }
             Drag::Nodes { moved: false, hit, additive, .. } => {
                 if !additive {
-                    store.selected.set(vec![hit.clone()]);
+                    store.selected.set(store.with_groups(&[hit.clone()]));
                     if is_double(&hit) {
                         store.editing.set(Some(hit));
                     }
                 }
             }
-            Drag::Marquee { sx, sy } => {
+            Drag::Marquee { sx, sy, additive } => {
                 let (x0, y0) = store.screen_to_world(sx.min(x), sy.min(y));
                 let (x1, y1) = store.screen_to_world(sx.max(x), sy.max(y));
                 let ids: Vec<String> = store
@@ -197,7 +199,13 @@ pub fn Canvas() -> impl IntoView {
                             .collect()
                     })
                     .unwrap_or_default();
-                store.selected.update(|s| ids.into_iter().for_each(|id| if !s.contains(&id) { s.push(id) }));
+                let ids = store.with_groups(&ids);
+                store.sel_edge.set(None);
+                if additive {
+                    store.selected.update(|s| ids.into_iter().for_each(|id| if !s.contains(&id) { s.push(id) }));
+                } else {
+                    store.selected.set(ids);
+                }
                 marquee.set(None);
             }
             Drag::Link { from } => {
@@ -288,6 +296,8 @@ pub fn Canvas() -> impl IntoView {
                 store.connect_from.set(store.selected.get_untracked().first().cloned().filter(|_| store.connect_mode.get_untracked()));
                 true
             }
+            "v" | "V" if !m => { store.select_mode.update(|v| *v = !*v); true }
+            "g" | "G" if m => { store.group_selected(!ev.shift_key()); true }
             "+" | "=" if !m => { store.zoom_by(1.2); true }
             "-" if !m => { store.zoom_by(1.0 / 1.2); true }
             "a" | "A" if m => { store.select_all(); true }
@@ -314,7 +324,7 @@ pub fn Canvas() -> impl IntoView {
 
     view! {
         <div
-            class=move || if store.connect_mode.get() { "canvas linking" } else { "canvas" }
+            class=move || if store.connect_mode.get() { "canvas linking" } else if store.select_mode.get() { "canvas selecting" } else { "canvas" }
             style=bg_style
             node_ref=el
             on:pointerdown=on_bg_down
@@ -324,6 +334,7 @@ pub fn Canvas() -> impl IntoView {
         >
             <Edges link />
             <div class="layer" style=layer_style>
+                <Groups />
                 <For
                     each=move || node_ids.get()
                     key=|id| id.clone()
@@ -348,8 +359,39 @@ pub fn Canvas() -> impl IntoView {
             </div>
         </Show>
         <div class="hints">
-            "Double-click: new central · Tab: add connected · drag "<span class="dot"></span>" to connect · drop a bubble on another: merge · Shift-drag: select · Scroll: zoom"
+            "Double-click: new central · Tab: add connected · drag "<span class="dot"></span>" to connect · drop a bubble on another: merge · Shift-drag or V: select · Ctrl+G: group · Scroll: zoom"
         </div>
+    }
+}
+
+/// Dashed box around each group's bubbles.
+#[component]
+fn Groups() -> impl IntoView {
+    let store = expect_context::<Store>();
+    let boxes = Memo::new(move |_| {
+        store
+            .with_board(|b| {
+                // shortcut: sizes aren't reactive, so a box trails a bubble's re-measure until the next board change
+                let rects = store.rects(b);
+                let mut boxes: Vec<(String, [f64; 4])> = vec![];
+                for (n, &(x, y, w, h)) in b.nodes.iter().zip(&rects) {
+                    let Some(g) = &n.group else { continue };
+                    let r = [x - w / 2.0, y - h / 2.0, x + w / 2.0, y + h / 2.0];
+                    match boxes.iter_mut().find(|(id, _)| id == g) {
+                        Some((_, bx)) => *bx = [bx[0].min(r[0]), bx[1].min(r[1]), bx[2].max(r[2]), bx[3].max(r[3])],
+                        None => boxes.push((g.clone(), r)),
+                    }
+                }
+                boxes
+            })
+            .unwrap_or_default()
+    });
+    move || {
+        boxes.get().into_iter().map(|(_, [x0, y0, x1, y1])| {
+            const PAD: f64 = 14.0;
+            let s = format!("left:{}px;top:{}px;width:{}px;height:{}px", x0 - PAD, y0 - PAD, x1 - x0 + 2.0 * PAD, y1 - y0 + 2.0 * PAD);
+            view! { <div class="group-box" style=s></div> }
+        }).collect_view()
     }
 }
 

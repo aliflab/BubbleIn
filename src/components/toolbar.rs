@@ -14,6 +14,12 @@ pub fn Toolbar() -> impl IntoView {
     let zoom = move || format!("{}%", (store.vp.get().zoom * 100.0).round());
     view! {
         <div class="toolbar">
+            <button class=move || if store.select_mode.get() { "tb icon on" } else { "tb icon" }
+                title="Select tool (V): drag a box or click bubbles to select several, then group them"
+                aria-pressed=move || store.select_mode.get().to_string()
+                on:click=move |_| store.select_mode.update(|v| *v = !*v)>
+                {icon("pointer")}
+            </button>
             <button class="tb primary" title="Add central node (C)" on:click=move |_| store.add_central(None)>
                 {icon("central")}<span class="lbl">"Central"</span>
             </button>

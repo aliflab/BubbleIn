@@ -15,15 +15,38 @@ pub fn Panel() -> impl IntoView {
         match sel.len() {
             0 => ().into_any(),
             1 => view! { <NodePanel id=sel[0].clone() /> }.into_any(),
-            n => view! {
-                <div class="panel">
-                    <div class="panel-title">{format!("{n} bubbles selected")}</div>
-                    <div class="panel-actions">
-                        <button class="btn danger" on:click=move |_| store.delete_selected()>{icon("trash")}"Delete selected"</button>
+            n => {
+                // (one group holding exactly the selection, any selected bubble grouped)
+                let info = Memo::new(move |_| store
+                    .with_board(|b| {
+                        let groups: Vec<_> = b.nodes.iter().filter(|x| sel.contains(&x.id)).map(|x| x.group.clone()).collect();
+                        let first = groups.first().cloned().flatten();
+                        let whole = first.is_some() && groups.iter().all(|g| *g == first) && b.nodes.iter().filter(|x| x.group == first).count() == sel.len();
+                        (whole, groups.iter().any(Option::is_some))
+                    })
+                    .unwrap_or_default());
+                let one_group = move || info.get().0;
+                view! {
+                    <div class="panel">
+                        <div class="panel-title">{move || if one_group() { format!("Group of {n} bubbles") } else { format!("{n} bubbles selected") }}</div>
+                        <div class="muted">"Drag any of them to move all · actions apply to all"</div>
+                        <div class="seg">
+                            <button on:click=move |_| store.set_kind_selected(Kind::Central)>"All central"</button>
+                            <button on:click=move |_| store.set_kind_selected(Kind::Connected)>"All connected"</button>
+                        </div>
+                        <div class="panel-actions">
+                            <Show when=move || !one_group()>
+                                <button class="btn" title="Ctrl+G" on:click=move |_| store.group_selected(true)>{icon("central")}"Group"</button>
+                            </Show>
+                            <Show when=move || info.get().1>
+                                <button class="btn" title="Ctrl+Shift+G" on:click=move |_| store.group_selected(false)>"Ungroup"</button>
+                            </Show>
+                            <button class="btn danger" on:click=move |_| store.delete_selected()>{icon("trash")}"Delete"</button>
+                        </div>
                     </div>
-                </div>
+                }
+                .into_any()
             }
-            .into_any(),
         }
     }
 }
