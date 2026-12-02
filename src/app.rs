@@ -1,4 +1,4 @@
-use crate::components::{canvas::Canvas, ocr_review::OcrReview, panel::Panel, sidebar::Sidebar, toolbar::{PasteBox, Toolbar}, chat::Chat, drive::DriveBox};
+use crate::components::{canvas::Canvas, ocr_review::OcrReview, panel::Panel, sidebar::Sidebar, toolbar::{PasteBox, Toolbar}, chat::Chat};
 use crate::icons::icon;
 use crate::store::Store;
 use leptos::{ev, prelude::*};
@@ -43,7 +43,6 @@ pub fn App() -> impl IntoView {
                 <Panel />
                 <Chat />
                 <PasteBox />
-                <DriveBox />
                 <OcrReview />
             </main>
         </div>
