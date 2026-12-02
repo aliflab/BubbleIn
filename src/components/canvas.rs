@@ -389,8 +389,11 @@ fn Groups() -> impl IntoView {
     });
     move || {
         boxes.get().into_iter().map(|(_, [x0, y0, x1, y1])| {
-            const PAD: f64 = 14.0;
-            let s = format!("left:{}px;top:{}px;width:{}px;height:{}px", x0 - PAD, y0 - PAD, x1 - x0 + 2.0 * PAD, y1 - y0 + 2.0 * PAD);
+            const PAD: f64 = 10.0;
+            // An ellipse √2 times the box's half-size still contains every corner of the box.
+            let (rx, ry) = ((x1 - x0) / 2.0 * std::f64::consts::SQRT_2 + PAD, (y1 - y0) / 2.0 * std::f64::consts::SQRT_2 + PAD);
+            let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+            let s = format!("left:{}px;top:{}px;width:{}px;height:{}px", cx - rx, cy - ry, 2.0 * rx, 2.0 * ry);
             view! { <div class="group-box" style=s></div> }
         }).collect_view()
     }
