@@ -318,6 +318,8 @@ pub enum Op {
     SetKind { id: String, kind: Kind },
     /// Some("") resets a color; None leaves it.
     Color { id: String, #[serde(default)] color: Option<String>, #[serde(default)] text_color: Option<String> },
+    /// "" removes the link; anything `safe_url` refuses is skipped.
+    Link { id: String, url: String },
     Group { ids: Vec<String> },
     Ungroup { ids: Vec<String> },
     RenameBoard { name: String },
@@ -465,6 +467,17 @@ impl Board {
                     }
                     _ => false,
                 },
+                Op::Link { id, url } => {
+                    let url = if url.trim().is_empty() { Some(None) } else { safe_url(url).map(Some) };
+                    match (self.resolve(&refs, id), url) {
+                        (Some(id), Some(u)) => {
+                            self.node_mut(&id).unwrap().url = u;
+                            s.edited += 1;
+                            true
+                        }
+                        _ => false,
+                    }
+                }
                 Op::Group { ids } | Op::Ungroup { ids } => {
                     let ids: Vec<String> = ids.iter().filter_map(|i| self.resolve(&refs, i)).collect();
                     let grouping = matches!(op, Op::Group { .. });
@@ -581,6 +594,23 @@ mod tests {
         assert_eq!(b.name, "Cloud");
         assert!(s.to_string().starts_with("2 bubbles added"), "{s}");
         assert!(s.changed() && !OpSummary { skipped: 3, ..Default::default() }.changed());
+    }
+
+    #[test]
+    fn apply_ops_sets_and_clears_links() {
+        let mut b = Board::new("t");
+        let a = b.add_node("A", Kind::Central, 0.0, 0.0);
+        let json = r#"[
+            {"op":"link","id":"A","url":"rust-lang.org"},
+            {"op":"link","id":"A","url":"javascript:alert(1)"}
+        ]"#.replace("\"A\"", &format!("\"{a}\""));
+        let ops: Vec<Op> = serde_json::from_str(&json).unwrap();
+        let s = b.apply_ops(&ops, |_, _, _, _| unreachable!());
+        assert_eq!((s.edited, s.skipped), (1, 1));
+        assert_eq!(b.node(&a).unwrap().url.as_deref(), Some("https://rust-lang.org"));
+        let clear: Vec<Op> = serde_json::from_str(&format!(r#"[{{"op":"link","id":"{a}","url":""}}]"#)).unwrap();
+        b.apply_ops(&clear, |_, _, _, _| unreachable!());
+        assert_eq!(b.node(&a).unwrap().url, None);
     }
 
     #[test]

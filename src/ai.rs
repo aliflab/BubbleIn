@@ -187,7 +187,7 @@ pub fn system_prompt(board: &Board) -> String {
         .iter()
         .map(|n| {
             let mut v = json!({ "id": n.id, "text": n.text, "kind": n.kind });
-            for (k, val) in [("group", &n.group), ("color", &n.color), ("text_color", &n.text_color)] {
+            for (k, val) in [("group", &n.group), ("color", &n.color), ("text_color", &n.text_color), ("url", &n.url)] {
                 if let Some(x) = val {
                     v[k] = json!(x);
                 }
@@ -218,6 +218,7 @@ Operations:
 {{"op":"disconnect","a":"<id or ref>","b":"<id or ref>"}}
 {{"op":"kind","id":"<id or ref>","kind":"central"|"connected"}}
 {{"op":"color","id":"<id or ref>","color":"#rrggbb","text_color":"#rrggbb"}}  (either field optional; "" resets to default)
+{{"op":"link","id":"<id or ref>","url":"https://..."}}  (double-clicking the bubble opens it; "" removes the link)
 {{"op":"group","ids":["<id or ref>", ...]}}  (bubbles in a group move together; at least 2)
 {{"op":"ungroup","ids":["<id or ref>", ...]}}
 {{"op":"rename_board","name":"..."}}
