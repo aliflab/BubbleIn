@@ -214,7 +214,7 @@ impl Store {
     pub fn create_board(&self, name: &str) -> String {
         let b = Board::new(name);
         let id = b.id.clone();
-        self.boards.update(|bs| bs.push(b));
+        self.boards.update(|bs| bs.insert(0, b));
         self.switch_board(id.clone());
         id
     }
@@ -644,7 +644,7 @@ impl Store {
             }
         });
         let id = b.id.clone();
-        self.boards.update(|bs| bs.push(b));
+        self.boards.update(|bs| bs.insert(0, b));
         self.switch_board(id);
         self.fit_view();
         Ok(())
