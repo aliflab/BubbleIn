@@ -24,7 +24,6 @@ pub fn App() -> impl IntoView {
 
     let wide = window().inner_width().ok().and_then(|w| w.as_f64()).is_none_or(|w| w >= 768.0);
     let open = RwSignal::new(wide);
-    let title = move || store.with_board(|b| b.name.clone()).unwrap_or_default();
 
     view! {
         <div class=move || if open.get() { "app sidebar-open" } else { "app" }>
@@ -36,7 +35,6 @@ pub fn App() -> impl IntoView {
                     <button class="sidebar-toggle" title="Toggle boards" on:click=move |_| open.update(|o| *o = !*o)>
                         {icon("menu")}
                     </button>
-                    <div class="board-title">{title}</div>
                 </div>
                 <Toolbar />
                 </div>
