@@ -634,7 +634,12 @@ impl Store {
 
     /// Adds the CSV as a new board (fresh ids, unique name); existing boards are untouched.
     pub fn import_csv(&self, text: &str) -> Result<(), String> {
-        let mut b = csv::csv_to_board(text)?;
+        self.add_board(csv::csv_to_board(text)?);
+        Ok(())
+    }
+
+    /// Adds `b` first in the list (renamed if the name is taken), opens it and fits it to the screen.
+    pub fn add_board(&self, mut b: Board) {
         let base = b.name.clone();
         self.boards.with_untracked(|bs| {
             let mut i = 2;
@@ -647,7 +652,6 @@ impl Store {
         self.boards.update(|bs| bs.insert(0, b));
         self.switch_board(id);
         self.fit_view();
-        Ok(())
     }
 }
 

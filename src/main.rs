@@ -7,6 +7,7 @@ mod icons;
 mod layout;
 mod model;
 mod ocr;
+mod share;
 mod storage;
 mod store;
 

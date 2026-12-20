@@ -27,6 +27,7 @@ On Windows without the Visual Studio C++ build tools, use the GNU toolchain (`ru
 | Move | Drag bubbles. Shift-drag or Ctrl-click selects several |
 | Pan / zoom | Drag the background / scroll wheel, `+` `-`, `F` fit, `0` reset |
 | Delete | `Del` |
+| Share | **Share** copies a link holding the whole board; whoever opens it gets their own copy as a new board (no live sync) |
 | Export | **Export CSV**: one row per node and connection, UTF-8 with BOM for Excel |
 
 ## Code map

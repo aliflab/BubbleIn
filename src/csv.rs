@@ -10,7 +10,7 @@ const HEADER: [&str; 16] = [
 ];
 
 /// Only base64 picture data URLs may become an <img src> on import.
-fn image_url(s: &str) -> Option<String> {
+pub(crate) fn image_url(s: &str) -> Option<String> {
     let s = s.trim();
     let data = ["jpeg", "png", "webp", "gif"].iter().find_map(|t| s.strip_prefix(&format!("data:image/{t};base64,")))?;
     (!data.is_empty() && data.bytes().all(|c| c.is_ascii_alphanumeric() || b"+/=".contains(&c))).then(|| s.to_string())

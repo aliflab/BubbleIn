@@ -15,6 +15,7 @@ web-sys = { version = "0.3", features = [
   "Storage", "Blob", "BlobPropertyBag", "Url", "HtmlAnchorElement", "HtmlTextAreaElement",
   "HtmlInputElement", "PointerEvent", "WheelEvent", "KeyboardEvent", "DomRect",
   "AddEventListenerOptions", "EventTarget", "Element", "HtmlElement", "Window", "Document", "File", "FileList",
+  "Navigator", "Clipboard", "Location", "History",
 ] }
 
 [profile.release]
