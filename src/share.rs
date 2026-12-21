@@ -1,9 +1,21 @@
-//! Share links: a whole board in the URL hash (see share.js). Opening one adds a copy of the board.
+//! Share links: a whole board in the URL hash (see share.js), opened read-only until it expires.
+//! shortcut: expiry is checked by the app, but the board is still inside the link, so someone who decodes
+//! it by hand can read an expired one; move boards to a server if links must truly stop working.
 use crate::csv::image_url;
 use crate::model::{hex_color, safe_url, Board};
 use wasm_bindgen::JsValue;
 
 pub const PREFIX: &str = "#share=";
+
+/// What a link carries. `exp` sits beside the board's own fields, so links made before expiry still parse.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Payload {
+    /// Expiry, ms since the Unix epoch; absent in older links.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    exp: Option<f64>,
+    #[serde(flatten)]
+    board: Board,
+}
 
 mod js {
     use wasm_bindgen::prelude::*;
@@ -25,16 +37,21 @@ async fn call(p: Result<js_sys::Promise, JsValue>) -> Result<String, String> {
     Ok(wasm_bindgen_futures::JsFuture::from(p).await.map_err(js_err)?.as_string().unwrap_or_default())
 }
 
-pub async fn link(board: &Board) -> Result<String, String> {
-    let json = serde_json::to_string(board).map_err(|e| e.to_string())?;
+/// Link to a read-only copy of `board` that stops opening at `exp` (ms since the epoch).
+pub async fn link(board: &Board, exp: f64) -> Result<String, String> {
+    let json = serde_json::to_string(&Payload { exp: Some(exp), board: board.clone() }).map_err(|e| e.to_string())?;
     call(js::pack(&json)).await
 }
 
-pub async fn read(hash: &str) -> Result<Board, String> {
+/// The board in a share link and its expiry, if it has one.
+pub async fn read(hash: &str) -> Result<(Board, Option<f64>), String> {
     let data = hash.strip_prefix(PREFIX).ok_or("Not a share link")?;
-    let json = call(js::unpack(data)).await?;
-    let b: Board = serde_json::from_str(&json).map_err(|e| e.to_string())?;
-    Ok(clean(b))
+    parse(&call(js::unpack(data)).await?)
+}
+
+fn parse(json: &str) -> Result<(Board, Option<f64>), String> {
+    let p: Payload = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    Ok((clean(p.board), p.exp))
 }
 
 /// Link content is untrusted: keep only values safe in style attributes, img src and hrefs, and give fresh ids.
@@ -79,5 +96,16 @@ mod tests {
         assert_eq!(nc.url.as_deref(), Some("https://example.com"));
         assert!(out.group_colors.is_empty());
         assert!(out.edges[0].a == na.id && out.edges[0].b == nc.id);
+    }
+
+    #[test]
+    fn payload_carries_expiry_and_old_links_still_parse() {
+        let mut b = Board::new("Shared");
+        b.add_node("a", Kind::Central, 0.0, 0.0);
+        let json = serde_json::to_string(&Payload { exp: Some(123.0), board: b.clone() }).unwrap();
+        let (out, exp) = parse(&json).unwrap();
+        assert_eq!((out.name.as_str(), out.nodes.len(), exp), ("Shared", 1, Some(123.0)));
+        let (_, exp) = parse(&serde_json::to_string(&b).unwrap()).unwrap();
+        assert_eq!(exp, None);
     }
 }

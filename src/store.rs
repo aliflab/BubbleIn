@@ -10,6 +10,9 @@ const IMAGE_H: f64 = 170.0;
 pub struct Store {
     pub boards: RwSignal<Vec<Board>>,
     pub active: RwSignal<String>,
+    /// A board opened from a share link and its expiry (ms since epoch, if any): shown read-only
+    /// in place of the user's boards, never saved.
+    pub shared: RwSignal<Option<(Board, Option<f64>)>>,
     /// Viewport of the active board; written back into the board on switch/save.
     pub vp: RwSignal<Viewport>,
     pub selected: RwSignal<Vec<String>>,
@@ -66,6 +69,7 @@ impl Store {
         let boards = RwSignal::new(boards);
         let active = RwSignal::new(active);
         let selected = RwSignal::new(Vec::<String>::new());
+        let shared = RwSignal::new(None::<(Board, Option<f64>)>);
         let focus = Memo::new(move |_| {
             let sel = selected.get();
             if sel.is_empty() {
@@ -73,19 +77,21 @@ impl Store {
             }
             let id = active.get();
             let mut set: HashSet<String> = sel.iter().cloned().collect();
-            boards.with(|bs| {
-                if let Some(b) = bs.iter().find(|b| b.id == id) {
-                    for e in &b.edges {
-                        if sel.contains(&e.a) { set.insert(e.b.clone()); }
-                        if sel.contains(&e.b) { set.insert(e.a.clone()); }
-                    }
-                }
-            });
+            let add = |b: &Board, set: &mut HashSet<String>| for e in &b.edges {
+                if sel.contains(&e.a) { set.insert(e.b.clone()); }
+                if sel.contains(&e.b) { set.insert(e.a.clone()); }
+            };
+            if shared.with(Option::is_some) {
+                shared.with(|s| if let Some(s) = s { add(&s.0, &mut set) });
+            } else {
+                boards.with(|bs| if let Some(b) = bs.iter().find(|b| b.id == id) { add(b, &mut set) });
+            }
             Some(set)
         });
         Self {
             boards,
             active,
+            shared,
             vp: RwSignal::new(vp0),
             selected,
             sel_edge: RwSignal::new(None),
@@ -137,6 +143,9 @@ impl Store {
 
     /// Rolls the boards back to before the last change.
     pub fn undo(&self) {
+        if self.read_only() {
+            return;
+        }
         self.commit_history(); // a change still settling counts as the step to undo
         let Some(prev) = self.history.try_update(|h| h.pop()).flatten() else { return };
         self.committed.set_value(prev.clone());
@@ -154,17 +163,50 @@ impl Store {
 
     // ---- board access ----
 
+    /// True while a shared board is open: every edit is ignored.
+    pub fn read_only(&self) -> bool {
+        self.shared.with_untracked(Option::is_some)
+    }
+
+    /// Show a shared board read-only, keeping the user's view to restore on close.
+    pub fn open_shared(&self, b: Board, expires: Option<f64>) {
+        let vp = self.vp.get_untracked();
+        self.update_board(|b| b.viewport = vp);
+        self.clear_selection();
+        self.editing.set(None);
+        self.connect_mode.set(false);
+        self.connect_from.set(None);
+        self.vp.set(b.viewport);
+        self.shared.set(Some((b, expires)));
+    }
+
+    pub fn close_shared(&self) {
+        self.clear_selection();
+        self.shared.set(None);
+        let id = self.active.get_untracked();
+        self.vp.set(self.boards.with_untracked(|bs| bs.iter().find(|b| b.id == id).map(|b| b.viewport)).unwrap_or_default());
+    }
+
     pub fn with_board<R>(&self, f: impl FnOnce(&Board) -> R) -> Option<R> {
+        if self.shared.with(Option::is_some) {
+            return self.shared.with(|s| s.as_ref().map(|s| f(&s.0)));
+        }
         let id = self.active.get();
         self.boards.with(|bs| bs.iter().find(|b| b.id == id).map(f))
     }
 
     pub fn with_board_untracked<R>(&self, f: impl FnOnce(&Board) -> R) -> Option<R> {
+        if self.read_only() {
+            return self.shared.with_untracked(|s| s.as_ref().map(|s| f(&s.0)));
+        }
         let id = self.active.get_untracked();
         self.boards.with_untracked(|bs| bs.iter().find(|b| b.id == id).map(f))
     }
 
     pub fn update_board(&self, f: impl FnOnce(&mut Board)) {
+        if self.read_only() {
+            return;
+        }
         let id = self.active.get_untracked();
         self.boards.update(|bs| {
             if let Some(b) = bs.iter_mut().find(|b| b.id == id) {
@@ -174,6 +216,10 @@ impl Store {
     }
 
     pub fn save_now(&self) -> bool {
+        // The live viewport belongs to the shared board then; the user's boards are unchanged.
+        if self.read_only() {
+            return true;
+        }
         let vp = self.vp.get_untracked();
         let active = self.active.get_untracked();
         let mut boards = self.boards.get_untracked();

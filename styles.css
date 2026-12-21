@@ -346,3 +346,9 @@ button { font: inherit; color: inherit; }
   .panel { top: auto; left: 12px; right: 12px; bottom: 72px; width: auto; max-height: 45%; }
   .banner { top: 64px; }
 }
+
+/* Shared board opened from a link: view only. */
+.read-only .handle, .read-only .actions, .read-only .hints { display: none; }
+.read-only .bubble { cursor: default; }
+.shared-bar > span { padding: 0 8px; font-size: 13px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.share-ask { padding: 0 6px; font-size: 12.5px; }

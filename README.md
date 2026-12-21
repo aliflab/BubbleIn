@@ -29,7 +29,7 @@ On Windows without the Visual Studio C++ build tools, use the GNU toolchain (`ru
 | Move | Drag bubbles. Shift-drag or Ctrl-click selects several |
 | Pan / zoom | Drag the background / scroll wheel, `+` `-`, `F` fit, `0` reset |
 | Delete | `Del` |
-| Share | **Share** copies a link holding the whole board; whoever opens it gets their own copy as a new board (no live sync). Links made on the live site work for anyone |
+| Share | **Share** asks for 1, 3 or 7 days, then copies a link holding the whole board. Whoever opens it sees the board read-only (pan, zoom, select), and it isn't added to their boards. After the chosen time the link stops opening. The board is still inside the link, so this keeps casual viewers out, not determined ones |
 | Export | **Export CSV**: one row per node and connection, UTF-8 with BOM for Excel |
 
 ## Code map

@@ -132,7 +132,7 @@ pub fn Canvas() -> impl IntoView {
                 if !*moved && (x - *sx).abs() + (y - *sy).abs() > DRAG_THRESHOLD {
                     *moved = true;
                 }
-                if *moved {
+                if *moved && !store.read_only() {
                     let z = store.vp.get_untracked().zoom;
                     let (dx, dy) = ((x - *sx) / z, (y - *sy) / z);
                     store.update_board(|b| {
@@ -185,7 +185,8 @@ pub fn Canvas() -> impl IntoView {
                     if is_double(&hit) {
                         match store.with_board_untracked(|b| b.node(&hit).and_then(|n| n.url.clone())).flatten() {
                             Some(url) => open_url(&url),
-                            None => store.editing.set(Some(hit)),
+                            None if !store.read_only() => store.editing.set(Some(hit)),
+                            None => {}
                         }
                     }
                 }
@@ -272,6 +273,10 @@ pub fn Canvas() -> impl IntoView {
             return;
         }
         let m = ev.ctrl_key() || ev.meta_key();
+        // Read-only: only keys that move the view or the selection.
+        if store.read_only() && !matches!(ev.key().as_str(), "Escape" | "f" | "F" | "0" | "+" | "=" | "-" | "v" | "V" | "h" | "H") {
+            return;
+        }
         let handled = match ev.key().as_str() {
             "Escape" => {
                 if store.connect_mode.get_untracked() {

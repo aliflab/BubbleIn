@@ -9,6 +9,27 @@ pub fn Toolbar() -> impl IntoView {
     let image_input = NodeRef::<leptos::html::Input>::new();
     let reading = RwSignal::new(false);
     let copied = RwSignal::new(false);
+    let choosing = RwSignal::new(false);
+    let share = move |days: u32| {
+        choosing.set(false);
+        let vp = store.vp.get_untracked();
+        let Some(board) = store.with_board_untracked(|b| crate::model::Board { viewport: vp, ..b.clone() }) else { return };
+        let exp = js_sys::Date::now() + f64::from(days) * 86_400_000.0;
+        leptos::task::spawn_local(async move {
+            let link = match crate::share::link(&board, exp).await {
+                Ok(l) => l,
+                Err(msg) => { let _ = window().alert_with_message(&format!("Could not make a share link: {msg}")); return }
+            };
+            let p = window().navigator().clipboard().write_text(&link);
+            if wasm_bindgen_futures::JsFuture::from(p).await.is_ok() {
+                copied.set(true);
+                set_timeout(move || copied.set(false), std::time::Duration::from_secs(2));
+            } else {
+                // Clipboard can be blocked (no permission, http page): let the user copy it by hand.
+                let _ = window().prompt_with_message_and_default("Copy this link to share the board:", &link);
+            }
+        });
+    };
     let paste = store.paste;
     let no_selection = move || store.selected.with(Vec::is_empty);
     let zoom = move || format!("{}%", (store.vp.get().zoom * 100.0).round());
@@ -94,26 +115,19 @@ pub fn Toolbar() -> impl IntoView {
             <button class="tb" title="Export this board as CSV" on:click=move |_| store.export_csv()>
                 {icon("download")}<span class="lbl">"Export CSV"</span>
             </button>
-            <button class="tb" title="Copy a link to this board: whoever opens it gets their own copy" on:click=move |_| {
-                let vp = store.vp.get_untracked();
-                let Some(board) = store.with_board_untracked(|b| crate::model::Board { viewport: vp, ..b.clone() }) else { return };
-                leptos::task::spawn_local(async move {
-                    let link = match crate::share::link(&board).await {
-                        Ok(l) => l,
-                        Err(msg) => { let _ = window().alert_with_message(&format!("Could not make a share link: {msg}")); return }
-                    };
-                    let p = window().navigator().clipboard().write_text(&link);
-                    if wasm_bindgen_futures::JsFuture::from(p).await.is_ok() {
-                        copied.set(true);
-                        set_timeout(move || copied.set(false), std::time::Duration::from_secs(2));
-                    } else {
-                        // Clipboard can be blocked (no permission, http page): let the user copy it by hand.
-                        let _ = window().prompt_with_message_and_default("Copy this link to share the board:", &link);
-                    }
-                });
+            <Show when=move || choosing.get() fallback=move || view! {
+                <button class="tb" title="Copy a read-only link to this board that expires" on:click=move |_| choosing.set(true)>
+                    {icon("share")}<span class="lbl">{move || if copied.get() { "Link copied ✓" } else { "Share" }}</span>
+                </button>
             }>
-                {icon("share")}<span class="lbl">{move || if copied.get() { "Link copied ✓" } else { "Share" }}</span>
-            </button>
+                <span class="lbl muted share-ask">"Link expires in"</span>
+                {[1u32, 3, 7].map(|days| view! {
+                    <button class="tb" title=format!("Copy a read-only link that stops opening in {days} day(s)") on:click=move |_| share(days)>
+                        {if days == 1 { "1 day".to_string() } else { format!("{days} days") }}
+                    </button>
+                }).collect_view()}
+                <button class="tb icon" title="Cancel" aria-label="Cancel sharing" on:click=move |_| choosing.set(false)>"✕"</button>
+            </Show>
             <button class="tb" title="Import a CSV as a new board" on:click=move |_| {
                 if let Some(i) = file_input.get_untracked() { i.click() }
             }>
