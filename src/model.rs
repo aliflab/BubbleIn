@@ -267,6 +267,28 @@ impl Board {
         })
     }
 
+    /// Bubbles reachable from `id`: (direct neighbours, those further out). Other central
+    /// bubbles are counted but not walked through, since they are hubs of their own.
+    pub fn reach(&self, id: &str) -> (usize, usize) {
+        let mut seen: HashSet<&str> = HashSet::from([id]);
+        let mut frontier = vec![id];
+        let mut counts = (0, 0);
+        let mut frontier_is_start = true;
+        while !frontier.is_empty() {
+            let mut next = Vec::new();
+            for n in frontier {
+                if n != id && self.node(n).is_some_and(|n| n.kind == Kind::Central) {
+                    continue;
+                }
+                next.extend(self.neighbors(n).filter(|m| seen.insert(m)));
+            }
+            if frontier_is_start { counts.0 = next.len() } else { counts.1 += next.len() }
+            frontier_is_start = false;
+            frontier = next;
+        }
+        counts
+    }
+
     /// Deep copy with fresh ids for the board, nodes and edges.
     pub fn duplicate(&self) -> Board {
         let map: HashMap<&str, String> =
@@ -715,5 +737,20 @@ mod tests {
         assert_eq!(d.edges.len(), b.edges.len());
         assert!(d.nodes.iter().all(|n| b.node(&n.id).is_none()));
         assert!(d.edges.iter().all(|e| d.node(&e.a).is_some() && d.node(&e.b).is_some()));
+    }
+
+    #[test]
+    fn reach_counts_levels_and_stops_at_other_hubs() {
+        let mut b = Board::new("t");
+        let [hub, a, a1, a2, other, o1] = ["hub", "a", "a1", "a2", "other", "o1"]
+            .map(|t| b.add_node(t, if t == "hub" || t == "other" { Kind::Central } else { Kind::Connected }, 0.0, 0.0));
+        b.connect(&hub, &a);
+        b.connect(&a, &a1);
+        b.connect(&a1, &a2);
+        b.connect(&a2, &hub); // cycle back to the start is not double-counted
+        b.connect(&a, &other);
+        b.connect(&other, &o1); // behind another hub: not counted
+        assert_eq!(b.reach(&hub), (2, 2)); // a, a2 | a1, other
+        assert_eq!(b.reach(&o1), (1, 0));
     }
 }

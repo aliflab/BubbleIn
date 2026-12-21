@@ -119,6 +119,10 @@ fn NodePanel(id: String) -> impl IntoView {
                 .unwrap_or_default()
         })
     };
+    let reach = {
+        let id = id.clone();
+        Memo::new(move |_| store.with_board(|b| b.reach(&id)).unwrap_or_default())
+    };
     let kind = move || node.with(|n| n.as_ref().map_or(Kind::Connected, |n| n.kind));
     let text = move || node.with(|n| n.as_ref().map(|n| n.text.clone()).unwrap_or_default());
     let (id_in, id_blur, id_c, id_k, id_add, id_del, id_split) = (id.clone(), id.clone(), id.clone(), id.clone(), id.clone(), id.clone(), id.clone());
@@ -139,6 +143,18 @@ fn NodePanel(id: String) -> impl IntoView {
                 <span class=move || if kind() == Kind::Central { "pill central" } else { "pill" }>{move || kind().label()}</span>
                 <span class="muted">{move || match neighbors.with(Vec::len) { 1 => "1 connection".to_string(), n => format!("{n} connections") }}</span>
             </div>
+            <Show when=move || kind() == Kind::Central>
+                {move || {
+                    let (direct, further) = reach.get();
+                    view! {
+                        <div class="reach-info" title="Bubbles connected under this one; other central bubbles are counted but not looked past">
+                            <div><b>{direct}</b><span class="muted">{if direct == 1 { "node" } else { "nodes" }}</span></div>
+                            <div><b>{further}</b><span class="muted">{if further == 1 { "subnode" } else { "subnodes" }}</span></div>
+                            <div><b>{direct + further}</b><span class="muted">"in total"</span></div>
+                        </div>
+                    }
+                }}
+            </Show>
             <textarea
                 class="panel-text"
                 rows="3"
