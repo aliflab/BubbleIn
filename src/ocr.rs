@@ -46,6 +46,8 @@ mod js {
     extern "C" {
         #[wasm_bindgen(js_name = bubbleinOcr, catch)]
         pub fn ocr(file: &web_sys::File) -> Result<js_sys::Promise, JsValue>;
+        #[wasm_bindgen(js_name = bubbleinClearCache, catch)]
+        pub fn clear_cache() -> Result<js_sys::Promise, JsValue>;
     }
 }
 
@@ -276,5 +278,12 @@ mod tests {
 
         let many: Vec<Para> = (0..30).map(|i| para(&[(&format!("Item number {i}"), 90.0)])).collect();
         assert_eq!(pick_nodes(&many, &[]).len(), 30);
+    }
+}
+
+/// Deletes the cached OCR language data; errors are ignored (nothing cached is fine).
+pub async fn clear_cache() {
+    if let Ok(p) = js::clear_cache() {
+        let _ = wasm_bindgen_futures::JsFuture::from(p).await;
     }
 }

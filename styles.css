@@ -353,3 +353,8 @@ button { font: inherit; color: inherit; }
 .shared-bar > span { padding: 0 8px; font-size: 13px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .share-modal { pointer-events: auto; } /* .topbar turns pointer events off */
 .share-modal .modal { max-width: 380px; }
+.clear-data {
+  margin: 0 12px 12px; padding: 8px; border: 0; border-radius: 10px; background: transparent; cursor: pointer;
+  color: var(--muted); display: flex; gap: 8px; justify-content: center; align-items: center; font-size: 12.5px;
+}
+.clear-data:hover { color: #dc2626; background: #fee2e2; }

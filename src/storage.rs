@@ -5,6 +5,9 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 const KEY: &str = "bubblein.v1";
 
+/// Set once everything is cleared, so the autosave on unload doesn't write it all back.
+static CLEARED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 #[derive(Serialize, Deserialize)]
 pub struct Saved {
     pub active: String,
@@ -40,6 +43,9 @@ pub fn load_key<T: DeserializeOwned>(key: &str) -> Option<T> {
 }
 
 pub fn save_key<T: Serialize>(key: &str, data: &T) -> bool {
+    if CLEARED.load(std::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
     let Some(s) = local() else { return false };
     match serde_json::to_string(data) {
         Ok(json) => match s.set_item(key, &json) {
@@ -53,5 +59,16 @@ pub fn save_key<T: Serialize>(key: &str, data: &T) -> bool {
             error!("BubbleIn: serialize failed: {e}");
             false
         }
+    }
+}
+
+/// Deletes everything BubbleIn keeps in localStorage (boards, backups, chats, API keys) and stops
+/// further saves until the page reloads.
+pub fn clear_all() {
+    CLEARED.store(true, std::sync::atomic::Ordering::Relaxed);
+    let Some(s) = local() else { return };
+    let keys: Vec<String> = (0..s.length().unwrap_or(0)).filter_map(|i| s.key(i).ok().flatten()).filter(|k| k.starts_with("bubblein")).collect();
+    for k in keys {
+        let _ = s.remove_item(&k);
     }
 }

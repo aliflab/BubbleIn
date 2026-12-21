@@ -82,6 +82,18 @@ pub fn Sidebar(open: RwSignal<bool>) -> impl IntoView {
             }>
                 {icon("plus")} "New board"
             </button>
+            <button class="clear-data" title="Delete every board, chat, saved API key and cached file in this browser" on:click=move |_| {
+                let msg = "Delete ALL boards, AI chats and saved API keys, and clear the cache, in this browser? This cannot be undone. Export any board you want to keep as CSV first.";
+                if window().confirm_with_message(msg).unwrap_or(false) {
+                    crate::storage::clear_all();
+                    leptos::task::spawn_local(async {
+                        crate::ocr::clear_cache().await;
+                        let _ = window().location().reload();
+                    });
+                }
+            }>
+                {icon("trash")} "Clear all data"
+            </button>
         </aside>
     }
 }

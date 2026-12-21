@@ -43,3 +43,14 @@ window.bubbleinOcr = async function (file) {
 
   return JSON.stringify({ thumb, paras, sparse: sparseLines });
 };
+
+// Drops this site's IndexedDB databases (Tesseract caches its language data there).
+window.bubbleinClearCache = async function () {
+  if (!indexedDB.databases) return;
+  for (const d of await indexedDB.databases()) {
+    await new Promise((done) => {
+      const q = indexedDB.deleteDatabase(d.name);
+      q.onsuccess = q.onerror = q.onblocked = done; // blocked: finishes once the page reloads
+    });
+  }
+};
