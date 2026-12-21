@@ -10,8 +10,12 @@ pub fn Toolbar() -> impl IntoView {
     let reading = RwSignal::new(false);
     let copied = RwSignal::new(false);
     let choosing = RwSignal::new(false);
-    let share = move |days: u32| {
+    let days = RwSignal::new(7u32);
+    let copy_btn = NodeRef::<leptos::html::Button>::new();
+    Effect::new(move |_| if let Some(b) = copy_btn.get() { let _ = b.focus(); });
+    let share = move || {
         choosing.set(false);
+        let days = days.get_untracked();
         let vp = store.vp.get_untracked();
         let Some(board) = store.with_board_untracked(|b| crate::model::Board { viewport: vp, ..b.clone() }) else { return };
         let exp = js_sys::Date::now() + f64::from(days) * 86_400_000.0;
@@ -115,19 +119,9 @@ pub fn Toolbar() -> impl IntoView {
             <button class="tb" title="Export this board as CSV" on:click=move |_| store.export_csv()>
                 {icon("download")}<span class="lbl">"Export CSV"</span>
             </button>
-            <Show when=move || choosing.get() fallback=move || view! {
-                <button class="tb" title="Copy a read-only link to this board that expires" on:click=move |_| choosing.set(true)>
-                    {icon("share")}<span class="lbl">{move || if copied.get() { "Link copied ✓" } else { "Share" }}</span>
-                </button>
-            }>
-                <span class="lbl muted share-ask">"Link expires in"</span>
-                {[1u32, 3, 7].map(|days| view! {
-                    <button class="tb" title=format!("Copy a read-only link that stops opening in {days} day(s)") on:click=move |_| share(days)>
-                        {if days == 1 { "1 day".to_string() } else { format!("{days} days") }}
-                    </button>
-                }).collect_view()}
-                <button class="tb icon" title="Cancel" aria-label="Cancel sharing" on:click=move |_| choosing.set(false)>"✕"</button>
-            </Show>
+            <button class="tb" title="Share a read-only link to this board that expires" on:click=move |_| choosing.set(true)>
+                {icon("share")}<span class="lbl">{move || if copied.get() { "Link copied ✓" } else { "Share" }}</span>
+            </button>
             <button class="tb" title="Import a CSV as a new board" on:click=move |_| {
                 if let Some(i) = file_input.get_untracked() { i.click() }
             }>
@@ -150,6 +144,29 @@ pub fn Toolbar() -> impl IntoView {
                 }
             />
         </div>
+        <Show when=move || choosing.get()>
+            <div class="modal-backdrop share-modal" on:keydown=move |e| {
+                    e.stop_propagation(); // keep board shortcuts (C, Del, …) from acting behind the window
+                    if e.key() == "Escape" { choosing.set(false) }
+                }
+                on:click=move |e| if e.target() == e.current_target() { choosing.set(false) }>
+                <div class="modal" role="dialog" aria-modal="true" aria-label="Share board">
+                    <div class="panel-title">"Share board"</div>
+                    <div class="muted">"Anyone with the link can view this board read-only. They can't edit it, and it isn't added to their boards."</div>
+                    <div class="panel-label">"Link expires in"</div>
+                    <div class="seg" role="group" aria-label="Link expires in">
+                        {[1u32, 3, 7].map(|d| view! {
+                            <button class=move || if days.get() == d { "on" } else { "" } aria-pressed=move || (days.get() == d).to_string()
+                                on:click=move |_| days.set(d)>{if d == 1 { "1 day".to_string() } else { format!("{d} days") }}</button>
+                        }).collect_view()}
+                    </div>
+                    <div class="modal-actions">
+                        <button class="btn" on:click=move |_| choosing.set(false)>"Cancel"</button>
+                        <button class="btn primary" node_ref=copy_btn on:click=move |_| share()>{icon("share")}"Copy link"</button>
+                    </div>
+                </div>
+            </div>
+        </Show>
     }
 }
 
