@@ -1,6 +1,6 @@
 # BubbleIn
 
-Live: https://aliflab.github.io/BubbleIn/
+Live: https://bubblein.aliflab.org/
 
 Visual knowledge mapping: information as bubbles (central and connected nodes) with free-form relationships, organised into boards.
 Written in Rust with [Leptos](https://leptos.dev), compiled to WebAssembly, and run entirely in the browser. Data autosaves to `localStorage`; the Save button (Ctrl+S) saves on demand.
