@@ -526,6 +526,7 @@ impl Board {
     }
 }
 
+#[cfg(test)] // test fixture only; new users start on an empty board
 pub fn sample_board() -> Board {
     use Kind::*;
     let mut b = Board::new("AWS Architecture");

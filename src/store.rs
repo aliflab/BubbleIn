@@ -59,7 +59,7 @@ impl Store {
                 (s.boards, a)
             }
             _ => {
-                let b = sample_board();
+                let b = Board::new("Untitled board");
                 let id = b.id.clone();
                 (vec![b], id)
             }
