@@ -34,6 +34,8 @@ pub struct Store {
     pub review: RwSignal<Option<crate::ocr::Review>>,
     /// Text in the paste pop-up; None when it is closed.
     pub paste: RwSignal<Option<String>>,
+    /// Settings window is open.
+    pub settings_open: RwSignal<bool>,
     /// Bubble the dragged bubbles will merge into if dropped now.
     pub merge_target: RwSignal<Option<String>>,
     /// Undo stack: board snapshots from before each settled change, newest last.
@@ -106,6 +108,7 @@ impl Store {
             save_seq: StoredValue::new(0),
             review: RwSignal::new(None),
             paste: RwSignal::new(None),
+            settings_open: RwSignal::new(false),
             merge_target: RwSignal::new(None),
             history: RwSignal::new(vec![]),
             committed,

@@ -1,4 +1,4 @@
-use crate::components::{canvas::Canvas, ocr_review::OcrReview, panel::Panel, sidebar::Sidebar, toolbar::{PasteBox, Toolbar}, chat::Chat};
+use crate::components::{canvas::Canvas, ocr_review::OcrReview, panel::Panel, settings::Settings, sidebar::Sidebar, toolbar::{PasteBox, Toolbar}, chat::Chat};
 use crate::icons::icon;
 use crate::store::Store;
 use leptos::{ev, prelude::*};
@@ -8,6 +8,10 @@ use std::time::Duration;
 pub fn App() -> impl IntoView {
     let store = Store::new();
     provide_context(store);
+    // Chat sessions and AI keys: used by the chat and the Settings window.
+    let chat = RwSignal::new(crate::ai::ChatState::load());
+    Effect::new(move |_| chat.with(crate::ai::ChatState::save));
+    provide_context(chat);
     store.track_history();
 
     // Debounced autosave on any change to boards, viewport or active board.
@@ -62,6 +66,9 @@ pub fn App() -> impl IntoView {
                         <button class="sidebar-toggle" title="Toggle boards" on:click=move |_| open.update(|o| *o = !*o)>
                             {icon("menu")}
                         </button>
+                        <button class="sidebar-toggle" title="Settings" aria-label="Settings" on:click=move |_| store.settings_open.set(true)>
+                            {icon("gear")}
+                        </button>
                     </div>
                     <Toolbar />
                     </div>
@@ -69,6 +76,7 @@ pub fn App() -> impl IntoView {
                     <Chat />
                     <PasteBox />
                     <OcrReview />
+                    <Settings />
                 }>
                     <div class="topbar">
                         <div class="toolbar shared-bar" role="status">

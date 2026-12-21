@@ -289,11 +289,16 @@ button { font: inherit; color: inherit; }
 .chat-head { display: flex; gap: 4px; align-items: center; padding: 12px; border-bottom: 1px solid var(--line); }
 .chat-sessions { flex: 1; min-width: 0; padding: 6px 8px; cursor: pointer; }
 .icon-btn.on { background: var(--accent-soft); color: var(--accent); }
-.chat-settings { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); background: #fafbfd; }
+.settings { max-width: 440px; overflow: auto; }
+.settings .modal-head { justify-content: space-between; }
+.settings-h { margin: 4px 0 -4px; font-size: 13px; font-weight: 650; }
+.settings-section { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fafbfd; }
+.settings-section > .btn.danger { align-self: flex-start; }
+.chat-nokey { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 12px; border-bottom: 1px solid var(--line); background: #fafbfd; font-size: 13px; }
 .chat-note { font-size: 12px; line-height: 1.45; }
 .chat-note a { color: var(--accent); }
-.chat-settings-actions { display: flex; gap: 8px; }
-.chat-settings-actions .btn { flex: 1; justify-content: center; }
+.settings-actions { display: flex; gap: 8px; }
+.settings-actions .btn { flex: 1; justify-content: center; }
 .key-test { font-size: 12px; line-height: 1.45; padding: 7px 10px; border-radius: 9px; overflow-wrap: anywhere; }
 .key-test.ok { background: #e7f8ee; color: #146c3b; }
 .key-test.fail { background: #fdecec; color: #9b1c1c; }
@@ -353,8 +358,3 @@ button { font: inherit; color: inherit; }
 .shared-bar > span { padding: 0 8px; font-size: 13px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .share-modal { pointer-events: auto; } /* .topbar turns pointer events off */
 .share-modal .modal { max-width: 380px; }
-.clear-data {
-  margin: 0 12px 12px; padding: 8px; border: 0; border-radius: 10px; background: transparent; cursor: pointer;
-  color: var(--muted); display: flex; gap: 8px; justify-content: center; align-items: center; font-size: 12.5px;
-}
-.clear-data:hover { color: #dc2626; background: #fee2e2; }
