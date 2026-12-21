@@ -66,9 +66,6 @@ pub fn App() -> impl IntoView {
                         <button class="sidebar-toggle" title="Toggle boards" on:click=move |_| open.update(|o| *o = !*o)>
                             {icon("menu")}
                         </button>
-                        <button class="sidebar-toggle" title="Settings" aria-label="Settings" on:click=move |_| store.settings_open.set(true)>
-                            {icon("gear")}
-                        </button>
                     </div>
                     <Toolbar />
                     </div>
