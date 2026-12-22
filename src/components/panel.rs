@@ -14,7 +14,7 @@ pub fn Panel() -> impl IntoView {
         }
         let sel = store.selected.get();
         match sel.len() {
-            0 => ().into_any(),
+            0 => view! { <BoardPanel /> }.into_any(),
             1 => view! { <NodePanel id=sel[0].clone() /> }.into_any(),
             n => {
                 // (group id if one group holds exactly the selection, any selected bubble grouped)
@@ -141,20 +141,17 @@ fn NodePanel(id: String) -> impl IntoView {
         <div class="panel">
             <div class="panel-head">
                 <span class=move || if kind() == Kind::Central { "pill central" } else { "pill" }>{move || kind().label()}</span>
-                <span class="muted">{move || match neighbors.with(Vec::len) { 1 => "1 connection".to_string(), n => format!("{n} connections") }}</span>
             </div>
-            <Show when=move || kind() == Kind::Central>
-                {move || {
-                    let (direct, further) = reach.get();
-                    view! {
-                        <div class="reach-info" title="Bubbles connected under this one; other central bubbles are counted but not looked past">
-                            <div><b>{direct}</b><span class="muted">{if direct == 1 { "node" } else { "nodes" }}</span></div>
-                            <div><b>{further}</b><span class="muted">{if further == 1 { "subnode" } else { "subnodes" }}</span></div>
-                            <div><b>{direct + further}</b><span class="muted">"in total"</span></div>
-                        </div>
-                    }
-                }}
-            </Show>
+            {move || {
+                let (direct, further) = reach.get();
+                view! {
+                    <div class="reach-info" title="Nodes: linked directly to this bubble · Subnodes: linked further out · Another central bubble is counted but not looked past">
+                        <div><b>{direct}</b><span class="muted">{if direct == 1 { "node" } else { "nodes" }}</span></div>
+                        <div><b>{further}</b><span class="muted">{if further == 1 { "subnode" } else { "subnodes" }}</span></div>
+                        <div><b>{direct + further}</b><span class="muted">"in total"</span></div>
+                    </div>
+                }
+            }}
             <textarea
                 class="panel-text"
                 rows="3"
@@ -201,6 +198,30 @@ fn NodePanel(id: String) -> impl IntoView {
                         on:click={let id = id_split.clone(); move |_| store.split_node(&id)}>{icon("swap")}"Split"</button>
                 </Show>
                 <button class="btn danger" on:click=move |_| store.delete_nodes(&[id_del.clone()])>{icon("trash")}"Delete"</button>
+            </div>
+        </div>
+    }
+}
+
+/// Shown when nothing is selected: what the board holds.
+#[component]
+fn BoardPanel() -> impl IntoView {
+    let store = expect_context::<Store>();
+    let info = Memo::new(move |_| store.with_board(|b| {
+        let central = b.nodes.iter().filter(|n| n.kind == Kind::Central).count();
+        (b.name.clone(), central, b.nodes.len() - central, b.edges.len())
+    }).unwrap_or_default());
+    let stat = move |label: &'static str, f: fn(&(String, usize, usize, usize)) -> usize| view! {
+        <div><b>{move || info.with(f)}</b><span class="muted">{label}</span></div>
+    };
+    view! {
+        <div class="panel">
+            <div class="panel-title">{move || info.with(|i| i.0.clone())}</div>
+            <div class="reach-info four">
+                {stat("central", |i| i.1)}
+                {stat("branch", |i| i.2)}
+                {stat("bubbles", |i| i.1 + i.2)}
+                {stat("links", |i| i.3)}
             </div>
         </div>
     }

@@ -203,6 +203,7 @@ button { font: inherit; color: inherit; }
 .reach-info > div { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; border: 1px solid var(--line); border-radius: 9px; background: #fbfbfd; }
 .reach-info b { font-size: 16px; color: var(--text); }
 .reach-info span { font-size: 11px; }
+.reach-info.four { grid-template-columns: repeat(4, 1fr); }
 .panel-text, .panel-input {
   width: 100%; font: inherit; font-size: 13.5px; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px;
   resize: vertical; outline: none; color: var(--text); background: #fbfbfd;
