@@ -393,6 +393,20 @@ pub fn hex_color(c: &str) -> Option<String> {
     (h.len() == 6 && h.chars().all(|c| c.is_ascii_hexdigit())).then(|| format!("#{}", h.to_ascii_lowercase()))
 }
 
+/// The `max` colors used most across `boards` (bubbles, text, groups), most used first, without those in `skip`.
+pub fn frequent_colors(boards: &[Board], skip: &[&str], max: usize) -> Vec<String> {
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for b in boards {
+        let nodes = b.nodes.iter().flat_map(|n| [&n.color, &n.text_color]).flatten();
+        for c in nodes.chain(b.group_colors.values()).filter(|c| !skip.contains(&c.as_str())) {
+            *counts.entry(c).or_default() += 1;
+        }
+    }
+    let mut colors: Vec<_> = counts.into_iter().collect();
+    colors.sort_by_key(|&(c, n)| (std::cmp::Reverse(n), c));
+    colors.into_iter().take(max).map(|(c, _)| c.to_string()).collect()
+}
+
 /// Ok(None) = leave as is; Ok(Some(None)) = reset; Err = invalid.
 fn color_change(c: &Option<String>) -> Result<Option<Option<String>>, ()> {
     match c.as_deref().map(str::trim) {
@@ -654,6 +668,18 @@ mod tests {
         assert_eq!(contrast_text("#1d2130"), Some("#ffffff"));
         assert_eq!(contrast_text("#facc15"), Some("#1d2130"));
         assert_eq!(contrast_text("red"), None);
+    }
+
+    #[test]
+    fn frequent_colors_ranks_across_boards() {
+        let (mut a, mut b) = (Board::new("a"), Board::new("b"));
+        for (board, fill, text) in [(&mut a, "#111111", "#ffffff"), (&mut b, "#222222", "#111111")] {
+            board.add_node("n", Kind::Connected, 0.0, 0.0);
+            board.nodes[0].color = Some(fill.into());
+            board.nodes[0].text_color = Some(text.into());
+        }
+        b.group_colors.insert("g".into(), "#333333".into());
+        assert_eq!(frequent_colors(&[a, b], &["#ffffff"], 2), ["#111111", "#222222"]);
     }
 
     #[test]

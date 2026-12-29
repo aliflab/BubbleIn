@@ -1,6 +1,6 @@
 use crate::icons::icon;
 use crate::components::canvas::open_url;
-use crate::model::{safe_url, Kind, Node};
+use crate::model::{frequent_colors, safe_url, Kind, Node};
 use crate::store::Store;
 use leptos::prelude::*;
 
@@ -83,9 +83,11 @@ fn NodeColors(ids: Vec<String>) -> impl IntoView {
     }
 }
 
-/// A label, preset swatches, a "default" chip (None) and a custom color picker.
+/// A label, a "default" chip (None), preset swatches, a custom color picker and the user's most used other colors.
 #[component]
 fn ColorRow(label: &'static str, current: Signal<Option<String>>, set: Callback<Option<String>>) -> impl IntoView {
+    let store = expect_context::<Store>();
+    let frequent = Memo::new(move |_| store.boards.with(|bs| frequent_colors(bs, &SWATCHES, 5)));
     view! {
         <div class="panel-label">{label}</div>
         <div class="swatches" role="group" aria-label=label>
@@ -98,6 +100,15 @@ fn ColorRow(label: &'static str, current: Signal<Option<String>>, set: Callback<
             <input type="color" class="swatch custom" title="Custom color" aria-label=format!("Custom {}", label.to_lowercase())
                 prop:value=move || current.get().unwrap_or_else(|| "#ffffff".into())
                 on:input=move |e| set.run(Some(event_target_value(&e))) />
+            <For each=move || frequent.get() key=|c| c.clone() let:c>
+                {
+                    let (on, pick, title) = (c.clone(), c.clone(), format!("Frequently used: {c}"));
+                    view! {
+                        <button class=move || if current.with(|v| v.as_ref() == Some(&on)) { "swatch on" } else { "swatch" }
+                            style=format!("background:{c}") title=title.clone() aria-label=title on:click=move |_| set.run(Some(pick.clone()))></button>
+                    }
+                }
+            </For>
         </div>
     }
 }
