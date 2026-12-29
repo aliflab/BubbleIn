@@ -373,7 +373,7 @@ pub fn Canvas() -> impl IntoView {
     }
 }
 
-/// Dashed box around each group's bubbles.
+/// Dashed shape behind each group that has a background color; other groups get none.
 #[component]
 fn Groups() -> impl IntoView {
     let store = expect_context::<Store>();
@@ -391,7 +391,7 @@ fn Groups() -> impl IntoView {
                         None => boxes.push((g.clone(), r)),
                     }
                 }
-                boxes.into_iter().map(|(g, r)| (b.group_colors.get(&g).cloned(), r)).collect::<Vec<_>>()
+                boxes.into_iter().filter_map(|(g, r)| Some((b.group_colors.get(&g)?.clone(), r))).collect::<Vec<_>>()
             })
             .unwrap_or_default()
     });
@@ -401,10 +401,8 @@ fn Groups() -> impl IntoView {
             // An ellipse √2 times the box's half-size still contains every corner of the box.
             let (rx, ry) = ((x1 - x0) / 2.0 * std::f64::consts::SQRT_2 + PAD, (y1 - y0) / 2.0 * std::f64::consts::SQRT_2 + PAD);
             let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
-            let mut s = format!("left:{}px;top:{}px;width:{}px;height:{}px", cx - rx, cy - ry, 2.0 * rx, 2.0 * ry);
-            if let Some(c) = color {
-                s += &format!(";background:{c}38;border-color:{c}"); // 38 = ~22% alpha
-            }
+            // 38 = ~22% alpha
+            let s = format!("left:{}px;top:{}px;width:{}px;height:{}px;background:{color}38;border-color:{color}", cx - rx, cy - ry, 2.0 * rx, 2.0 * ry);
             view! { <div class="group-box" style=s></div> }
         }).collect_view()
     }
